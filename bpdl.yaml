@@ -9,25 +9,9 @@ finish-args:
   - --socket=x11
   - --socket=pulseaudio
   - --device=dri
+# The bpdl binary is a static musl build (SDL2/ttf/harfbuzz all linked in),
+# so no library modules are needed - they would also trip SDL's in-tree guard.
 modules:
-  - name: SDL2
-    buildsystem: cmake
-    config-opts:
-      - -DSDL_SHARED=ON
-      - -DSDL_STATIC=OFF
-    sources:
-      - type: git
-        url: https://github.com/libsdl-org/SDL
-        tag: release-2.32.0
-  - name: SDL2_ttf
-    buildsystem: cmake
-    build-options:
-      env:
-        CMAKE_PREFIX_PATH: /app
-    sources:
-      - type: git
-        url: https://github.com/libsdl-org/SDL_ttf
-        tag: release-2.24.0
   - name: bpdl
     buildsystem: simple
     build-commands:
