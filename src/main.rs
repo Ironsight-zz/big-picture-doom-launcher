@@ -1372,9 +1372,30 @@ fn main() {
         }
         if exe_dir.as_path().to_string_lossy() == ".." { exe_dir = PathBuf::from("."); }
     }
+    let dbg = std::env::var_os("BPDL_DEBUG").is_some();
+    macro_rules! trace {
+        ($($a:tt)*) => { if dbg { eprintln!("[bpdl] {}", format_args!($($a)*)); } };
+    }
+    trace!("start, exe_dir={}", exe_dir.display());
     let sdl = sdl2::init().expect("sdl init");
+    trace!("sdl init ok");
     let ttf = sdl2::ttf::init().expect("ttf init");
+    trace!("ttf init ok");
     let video = sdl.video().expect("video");
+    // If neither X11 nor Wayland is reachable SDL silently falls back to the
+    // dummy driver: the window "builds" offscreen and nothing ever appears, no
+    // output at all. Say so instead of hanging silently. BPDL_DEBUG=1 traces
+    // every init step on stderr, so a hang shows exactly where it stopped.
+    let driver = unsafe {
+        let p = sdl2::sys::SDL_GetCurrentVideoDriver();
+        if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned() }
+    };
+    trace!("video driver: {}", driver);
+    if driver == "dummy" {
+        eprintln!("[bpdl] WARNING: video driver is 'dummy' -- no window will appear.");
+        eprintln!("[bpdl]   run from desktop mode, or set DISPLAY / WAYLAND_DISPLAY,");
+        eprintln!("[bpdl]   or force one: SDL_VIDEODRIVER=x11|wayland");
+    }
     let window = video
         .window("Big Picture Doom Launcher", 800, 600)
         .fullscreen_desktop()
@@ -1400,6 +1421,7 @@ fn main() {
         }
     }
     let _ = font;
+    trace!("fonts: {} loaded", fonts.len());
 
     let mut ctrls: Vec<GameController> = Vec::new();
     if let Ok(gsub) = sdl.game_controller() {
@@ -1407,6 +1429,7 @@ fn main() {
             if let Ok(gc) = gsub.open(i) { ctrls.push(gc); }
         }
     }
+    trace!("controllers: {} open", ctrls.len());
 
     // App::new already set cfg_path via cfg_path(): XDG dir on Linux,
     // exe-relative on Windows (migrating an old launcher.cfg on first run).
@@ -1417,8 +1440,10 @@ fn main() {
     app.client = cfg.client;
     app.wad_folder = cfg.wad_folder;
     app.last_dir = cfg.last_dir;
+    trace!("config ok, iwad={:?}", app.iwad);
 
     let mut events = sdl.event_pump().expect("events");
+    trace!("event pump ok, entering loop");
     let mut shot_done = shot.is_none();
     loop {
         let mut evs: Vec<Event> = Vec::new();

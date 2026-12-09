@@ -14,7 +14,7 @@ import urllib.request, urllib.error
 API = "https://api.github.com"
 REPO = "big-picture-doom-launcher"
 WF = "build-linux"
-MSG = "Big Picture Doom Launcher: windows release, static Linux build, CI workflows"
+MSG = "BPDL: native Wayland video driver (dlopen at runtime), BPDL_DEBUG tracing, dummy-driver warning"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -63,7 +63,7 @@ def sha(b):
 def collect():
     tops = ["Cargo.toml", "Cargo.lock", ".gitignore", ".cargo/config.toml", "README.md", "bpdl.yaml",
             ".github/workflows/build.yml",
-            ".github/workflows/build-linux.yml", "push.py", "font.ttf",
+            ".github/workflows/build-linux.yml", "push.py", "release.py", "font.ttf",
             "src/main.rs", "libs/SDL2.dll", "libs/SDL2.lib",
             "libs/SDL2_ttf.dll", "libs/SDL2_ttf.lib"]
     out = []

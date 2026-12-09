@@ -39,14 +39,18 @@ packages if missing (needs sudo), bundles the runtime SDL/freetype libs into
 `~/.config/bpdl/bpdl.cfg` (AppImage/Flatpak mounts are read-only).
 
 ## Flatpak / Flathub
-Manifest: `bpdl.yaml` (Platform 24.08 + Sdk, modules SDL2, SDL2_ttf, bpdl). The bpdl
-module installs a prebuilt static binary from `dist/flatpak-stage`, staged by:
+Manifest: `bpdl.yaml` (Platform 25.08 + Sdk, one bpdl module). The module installs a
+prebuilt static binary from `dist/flatpak-stage`, staged by:
 ```
 bash packaging/flatpak/build-flatpak.sh [binary]
 ```
 The script stages the binary + font + desktop/icon, installs the runtime and SDK with
 flatpak remote-add/install (system install as root, user install otherwise - matching
-flatpak-builder's own choice), runs flatpak-builder and bundles to `dist/bpdl.flatpak`.
+flatpak-builder's own choice), runs flatpak-builder (`--repo=build/repo`) and bundles
+`build/repo` to `dist/bpdl.flatpak`. Flatpak's export check only exports icons whose
+filename starts with the app id, so the staged icon is renamed to
+`io.github.ironsightzz.bpdl.png` and the staged desktop file's `Icon=` rewritten to
+match (the repo-wide `packaging/bpdl.desktop` keeps `Icon=bpdl` for the deb/AppImage).
 Test it:
 ```
 flatpak --user install -y dist/bpdl.flatpak

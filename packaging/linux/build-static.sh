@@ -115,7 +115,7 @@ if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   SDLCHK="$SRCDIR/SDL/cmake/sdlchecks.cmake"
   if [ -f "$SDLCHK" ] && ! grep -q "CHECKSTATE-FOR-PTHREAD" "$SDLCHK"; then
     sed -i '/^macro(CheckPTHREAD)$/a cmake_push_check_state(RESET) # CHECKSTATE-FOR-PTHREAD' "$SDLCHK"
-    sed -i '/CHECKSTATE-FOR-PTHREAD/,/^endmacro()$/{/^endmacro()$/i\cmake_pop_check_state()}' "$SDLCHK"
+    sed -i '/CHECKSTATE-FOR-PTHREAD/,/endmacro()/{ s/^endmacro()$/cmake_pop_check_state()\n&/ }' "$SDLCHK"
   fi
   cmake -S "$SRCDIR/SDL" -B "$SRCDIR/SDL/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
