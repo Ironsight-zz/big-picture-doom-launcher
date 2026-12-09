@@ -1,0 +1,46 @@
+id: io.github.ironsight-zz.bpdl
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: bpdl
+finish-args:
+  - --share=network
+  - --socket=wayland
+  - --socket=x11
+  - --socket=pulseaudio
+  - --device=dri
+modules:
+  - name: SDL2
+    buildsystem: cmake
+    config-opts:
+      - -DSDL_SHARED=ON
+      - -DSDL_STATIC=OFF
+    sources:
+      - type: git
+        url: https://github.com/libsdl-org/SDL
+        tag: release-2.32.0
+  - name: SDL2_ttf
+    buildsystem: cmake
+    build-options:
+      env:
+        CMAKE_PREFIX_PATH: /app
+    sources:
+      - type: git
+        url: https://github.com/libsdl-org/SDL_ttf
+        tag: release-2.24.0
+  - name: bpdl
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 bpdl /app/bin/bpdl
+      - install -Dm644 font.ttf /app/bin/font.ttf
+      - install -Dm644 packaging/bpdl.desktop /app/share/applications/io.github.ironsight-zz.bpdl.desktop
+      - install -Dm644 packaging/icon/bpdl.png /app/share/icons/hicolor/512x512/apps/bpdl.png
+    sources:
+      - type: dir
+        path: dist/flatpak-stage
+cleanup:
+  - /share/doc
+  - /share/man
+  - /lib/cmake
+  - /lib/pkgconfig
+  - /include

@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Push the Big Picture Doom Launcher repo to GitHub and drive the static-linux CI build.
+
+Usage:
+  python push.py push [token] [public]   create repo, upload files, dispatch workflow
+  python push.py poll [token]            watch build-linux, then fetch artifacts
+  python push.py artifacts [token] [id] download artifacts of a finished run
+
+Token: GH_TOKEN env var, or argv (classic PAT with `repo` scope).
+"""
+import sys, os, json, base64, time, hashlib, zipfile, tarfile
+import urllib.request, urllib.error
+
+API = "https://api.github.com"
+REPO = "big-picture-doom-launcher"
+WF = "build-linux"
+MSG = "Big Picture Doom Launcher: windows release, static Linux build, CI workflows"
+ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def api(method, path, token, body=None, accept=None, timeout=180):
+    url = path if path.startswith("http") else API + path
+    hdr = {"Authorization": "Bearer " + token, "User-Agent": "bpdl-push",
+           "Accept": accept or "application/vnd.github+json",
+           "X-GitHub-Api-Version": "2022-11-28"}
+    data = json.dumps(body).encode() if isinstance(body, dict) else None
+    if data:
+        hdr["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, method=method, headers=hdr)
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                raw = r.read()
+                ct = r.headers.get("Content-Type", "")
+                return getattr(r, "status", 200), (json.loads(raw) if "json" in ct else raw)
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            try:
+                raw = json.loads(raw)
+            except Exception:
+                pass
+            if e.code == 403 and e.headers.get("Retry-After") and attempt < 2:
+                time.sleep(min(int(e.headers["Retry-After"]), 60))
+            else:
+                return e.code, raw
+        except Exception:
+            if attempt < 2:
+                time.sleep(5)
+            else:
+                raise
+
+
+def die(what, st, body):
+    msg = body if isinstance(body, str) else json.dumps(body)[:400]
+    print("FAILED %s: HTTP %s\n%s" % (what, st, msg))
+    sys.exit(1)
+
+
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def collect():
+    tops = ["Cargo.toml", "Cargo.lock", ".gitignore", "README.md", "bpdl.yaml",
+            ".github/workflows/build.yml",
+            ".github/workflows/build-linux.yml", "push.py", "font.ttf",
+            "src/main.rs", "libs/SDL2.dll", "libs/SDL2.lib",
+            "libs/SDL2_ttf.dll", "libs/SDL2_ttf.lib"]
+    out = []
+    for t in tops:
+        if os.path.isfile(os.path.join(ROOT, t.replace("/", os.sep))):
+            out.append(t)
+    for base, _, names in os.walk(os.path.join(ROOT, "packaging")):
+        for n in sorted(names):
+            rel = os.path.relpath(os.path.join(base, n), ROOT).replace("\\", "/")
+            if rel not in out:
+                out.append(rel)
+    return out
+
+
+def push(token, public):
+    st, me = api("GET", "/user", token)
+    if st != 200:
+        die("user", st, me)
+    login = me["login"]
+    print("== user:", login)
+    st, r = api("GET", "/repos/%s/%s" % (login, REPO), token)
+    if st == 200:
+        full = r["full_name"]
+        print("== repo exists:", full)
+    elif st == 404:
+        st, r = api("POST", "/user/repos", token, {"name": REPO, "private": not public,
+                   "description": "Big Picture Doom Launcher (BPDL) - fullscreen DOOM launcher (Rust + SDL2) + idgames browser"})
+        if st not in (200, 201):
+            die("create repo", st, r)
+        full = r["full_name"]
+        print("== repo created:", full)
+    else:
+        die("repo lookup", st, r)
+    owner, name = full.split("/")
+    default_branch = r.get("default_branch") or "main"
+    tree = []
+    seeded = False
+    for f in collect():
+        with open(os.path.join(ROOT, f.replace("/", os.sep)), "rb") as fh:
+            raw = fh.read()
+        st, bl = api("POST", "/repos/%s/%s/git/blobs" % (owner, name), token,
+                     {"content": base64.b64encode(raw).decode(), "encoding": "base64"})
+        if st == 409 and not seeded:
+            # empty repo: the git endpoints need one commit to exist; seed one
+            seeded = True
+            print("== repo empty, seeding bootstrap commit")
+            api("POST", "/repos/%s/%s/contents/README.md" % (owner, name), token,
+                {"content": base64.b64encode(b"# Big Picture Doom Launcher\n").decode(),
+                 "message": "Bootstrap [skip ci]"})
+            st, bl = api("POST", "/repos/%s/%s/git/blobs" % (owner, name), token,
+                         {"content": base64.b64encode(raw).decode(), "encoding": "base64"})
+        if st not in (200, 201):
+            die("blob " + f, st, bl)
+        tree.append({"path": f, "mode": "100644", "type": "blob", "sha": bl["sha"]})
+    print("== uploaded %d blobs" % len(tree))
+    st, tr = api("POST", "/repos/%s/%s/git/trees" % (owner, name), token, {"tree": tree})
+    if st not in (200, 201):
+        die("tree", st, tr)
+    st, com = api("POST", "/repos/%s/%s/git/commits" % (owner, name), token,
+                  {"message": MSG, "tree": tr["sha"]})
+    if st not in (200, 201):
+        die("commit", st, com)
+    print("== commit:", com["sha"])
+    st, _ = api("POST", "/repos/%s/%s/refs" % (owner, name), token,
+                {"ref": "refs/heads/main", "sha": com["sha"]})
+    if st == 422:  # branch already exists -> force it onto our commit
+        st, _ = api("PATCH", "/repos/%s/%s/refs/heads/main" % (owner, name), token,
+                   {"sha": com["sha"], "force": True})
+        if st not in (200, 201):
+            die("ref patch", st, _)
+        print("== branch main force-updated")
+    elif st not in (200, 201):
+        die("ref", st, _)
+    if default_branch != "main":
+        api("PATCH", "/repos/%s/%s" % (owner, name), token, {"default_branch": "main"})
+        api("DELETE", "/repos/%s/%s/refs/heads/%s" % (owner, name, default_branch), token)
+        print("== default branch -> main (dropped %s)" % default_branch)
+    st, _ = api("POST", "/repos/%s/%s/actions/workflows/%s.yml/dispatches"
+                % (owner, name, WF), token, {"ref": "main"})
+    print("== workflow dispatched (http %s)" % st)
+
+
+def poll(token):
+    st, me = api("GET", "/user", token)
+    if st != 200:
+        die("user", st, me)
+    login = me["login"]
+    last = None
+    for i in range(90):
+        st, rl = api("GET", "/repos/%s/%s/actions/runs?per_page=30" % (login, REPO), token)
+        if st != 200:
+            die("runs", st, rl)
+        cur = [r for r in rl.get("workflow_runs", [])
+               if r.get("name") == WF and r.get("head_branch") == "main"]
+        if cur:
+            r = cur[0]
+            line = "[%s] run %s: %s %s" % (time.strftime("%H:%M:%S"), r["id"],
+                                           r.get("status"), r.get("conclusion") or "-")
+            if line != last:
+                print(line, flush=True)
+                last = line
+            if r.get("status") == "completed":
+                print("== conclusion:", r.get("conclusion"))
+                return r["id"]
+        time.sleep(20)
+    sys.exit("poll timeout")
+
+
+def artifacts(token, run_id):
+    st, me = api("GET", "/user", token)
+    if st != 200:
+        die("user", st, me)
+    login = me["login"]
+    st, al = api("GET", "/repos/%s/%s/actions/runs/%s/artifacts"
+                 % (login, REPO, run_id), token)
+    if st != 200:
+        die("artifacts", st, al)
+    out = os.path.join(ROOT, "dist", "artifacts")
+    os.makedirs(out, exist_ok=True)
+    for a in al.get("artifacts", []):
+        print("== artifact: %-28s %s bytes" % (a["name"], a.get("size_in_bytes")))
+        st, data = api("GET", a["archive_download_url"], token, timeout=600)
+        if st != 200:
+            die("artifact dl " + a["name"], st, data)
+        zp = os.path.join(out, a["name"] + ".zip")
+        with open(zp, "wb") as fh:
+            fh.write(data)
+        print("   ->", zp)
+        with zipfile.ZipFile(zp) as z:
+            z.extractall(out)
+    for n in sorted(os.listdir(out)):
+        if n.endswith(".tar.gz"):
+            src = os.path.join(out, n)
+            dst = os.path.join(ROOT, "dist", n)
+            with tarfile.open(src) as t:
+                t.extractall(os.path.join(ROOT, "dist"))
+            print("== extracted:", dst, os.path.getsize(dst), "bytes")
+            with open(dst, "rb") as fh:
+                print("   sha256:", sha(fh.read()))
+    b = os.path.join(ROOT, "dist", "bpdl-linux-x86_64")
+    if os.path.isdir(b):
+        for n in sorted(os.listdir(b)):
+            p = os.path.join(b, n)
+            if os.path.isfile(p):
+                print("   bundle:", n, os.path.getsize(p), "bytes")
+
+
+def main():
+    args = sys.argv[1:]
+    cmd = args[0] if args else "push"
+    rest = args[1:]
+    tok = os.environ.get("GH_TOKEN")
+    if not tok and rest and rest[0].startswith(("ghp_", "github_pat_", "gho_")):
+        tok = rest[0]
+        rest = rest[1:]
+    if not tok:
+        sys.exit("no token (GH_TOKEN env or argv)")
+    if cmd == "push":
+        push(tok, "public" in rest)
+    elif cmd == "poll":
+        artifacts(tok, poll(tok))
+    elif cmd == "artifacts":
+        artifacts(tok, rest[0] if rest else poll(tok))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()

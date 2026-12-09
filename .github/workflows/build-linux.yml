@@ -1,0 +1,33 @@
+name: build-linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - name: Build static Linux release (tar.gz)
+        run: bash packaging/linux/build-static.sh
+      - name: Build AppImage (reusing the static binary)
+        run: bash packaging/appimage/build-appimage.sh target/x86_64-unknown-linux-musl/release/bpdl
+      - name: Build .deb package
+        run: bash packaging/linux/build-deb.sh target/x86_64-unknown-linux-musl/release/bpdl
+      - name: Build Flatpak bundle
+        run: bash packaging/flatpak/build-flatpak.sh target/x86_64-unknown-linux-musl/release/bpdl
+      - name: Show results
+        run: ls -la dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bpdl-linux
+          path: |
+            dist/bpdl-linux-x86_64.tar.gz
+            dist/bpdl-x86_64.AppImage
+            dist/bpdl_*_amd64.deb
+            dist/bpdl.flatpak

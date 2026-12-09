@@ -1,0 +1,21 @@
+# build outputs
+/target
+/dist
+/.linux-static
+Cargo.toml.linux-static.bak
+*.bak
+
+# scratch / logs
+build.log
+build_log.txt
+run_out.log
+_hits.txt
+_lines.txt
+
+# dev screenshots + font backups
+shot_load.jpg
+shot_settings.png
+tabbar2.png
+tabcheck.png
+titlebar.png
+font_montserrat_backup.ttf
