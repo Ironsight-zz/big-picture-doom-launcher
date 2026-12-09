@@ -23,7 +23,7 @@ TARGET="x86_64-unknown-linux-musl"
 SDL2_REF="${SDL2_REF:-release-2.32.0}"
 SDL2_TTF_REF="${SDL2_TTF_REF:-release-2.24.0}"
 FREETYPE_REF="${FREETYPE_REF:-STABLE-2_13_2}"
-HARFBUZZ_REF="${HARFBUZZ_REF:-v11_3_1}"
+HARFBUZZ_REF="${HARFBUZZ_REF:-11.3.1}"
 
 mkdir -p "$PREFIX/lib/pkgconfig" "$SRCDIR" dist
 SUDO=""
