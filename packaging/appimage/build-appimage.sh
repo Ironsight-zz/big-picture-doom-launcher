@@ -24,7 +24,7 @@ cp font.ttf "$APPDIR/bin/"
 cp packaging/bpdl.desktop "$APPDIR/bpdl.desktop"
 cp packaging/icon/bpdl.png "$APPDIR/bpdl.png"
 # bundle every non-glibc runtime lib the binary needs
-ldd target/release/bpdl | sed -n 's/.*=> \([^ ]*\).*/\1/p' | while read -r f; do
+{ ldd "${PREBUILT:-target/release/bpdl}" 2>/dev/null || true; } | sed -n 's/.*=> \([^ ]*\).*/\1/p' | while read -r f; do
   case "$(basename "$f")" in
     libSDL2*.so*|libfreetype*.so*|libpng*.so*|libz*.so*|libstdc++*.so*|libgcc*.so*) cp -L "$f" "$APPDIR/lib/" ;;
   esac
@@ -44,7 +44,7 @@ if [ ! -x "$TO" ]; then
   chmod +x "$TO"
 fi
 OUT="$ROOT/dist/bpdl-x86_64.AppImage"
-"$TO" "$APPDIR" "$OUT" || true
+"$TO" "$APPDIR" "$OUT" || "$TO" --appimage-extract-and-run "$APPDIR" "$OUT" || true
 if [ ! -f "$OUT" ]; then
   found="$(ls -t "$ROOT"/dist/*.AppImage 2>/dev/null | grep -v appimagetool | head -1 || true)"
   [ -n "$found" ] && mv "$found" "$OUT"
