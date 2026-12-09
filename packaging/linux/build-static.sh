@@ -179,6 +179,11 @@ grep -q '"static-link"' Cargo.toml || {
 }
 
 # ---- 5. build --------------------------------------------------------------------
+# rustc links through bare "cc" by default, which resolves to the runner's
+# system gcc; GNU ld then dies with "failed to set dynamic section sizes: bad
+# value" on the static-pie link of zig-built objects.  Point rustc at the
+# wrapper so zig's lld performs the final link instead.
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$WRAPDIR/musl-cc"
 echo "==> cargo build --target ${TARGET}"
 PKG_CONFIG_PATH="$PCDIR${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
   PKG_CONFIG_ALLOW_CROSS=1 \
