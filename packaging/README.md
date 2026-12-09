@@ -28,7 +28,8 @@ Settings (`bpdl.cfg`) are written next to the exe.
 
 ## AppImage (Linux x86_64)
 Run natively, in WSL, or on a Steam Deck (desktop mode):
-```bash packaging/appimage/build-appimage.sh
+```
+bash packaging/appimage/build-appimage.sh
 ```
 Optional argument: path to a prebuilt binary (skips cargo build and the SDL2 dev
 packages; CI reuses the static musl binary here).

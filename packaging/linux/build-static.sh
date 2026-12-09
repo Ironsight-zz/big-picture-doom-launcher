@@ -4,9 +4,12 @@
 # Produces dist/bpdl-linux-x86_64.tar.gz  (static binary + font + README)
 #
 # How it works:
-#   * SDL2 is built static from source. SDL_X11_SHARED (default ON) makes SDL2
-#     dlopen the X11 stack at runtime, so the binary needs no X11 libs at build
-#     time -- only the headers. The Steam Deck ships all of those system libs.
+#   * SDL2 is built static from source. SDL_X11_SHARED / SDL_WAYLAND_SHARED
+#     (both default ON) make SDL2 dlopen the X11 and Wayland stacks at runtime,
+#     so the binary needs no X11/Wayland libs at build time -- only headers.
+#     Wayland headers (libwayland-dev) enable the native Wayland driver; without
+#     them SDL falls back to X11 (XWayland on Wayland desktops) or the dummy
+#     driver. The Steam Deck ships all of those system libs.
 #   * SDL2_ttf is built with SDL2TTF_VENDORED=ON, which compiles freetype and
 #     harfbuzz as static libraries too (fallback builds below if not installed).
 #   * Rust builds via the static-link + use-pkgconfig features; the script
@@ -44,7 +47,8 @@ if command -v apt-get >/dev/null 2>&1; then
   $SUDO apt-get install -y build-essential cmake pkg-config git wget ca-certificates \
     musl-dev musl-tools \
     libx11-dev libxext-dev libxi-dev libxrandr-dev libxss-dev \
-    libxcursor-dev libxfixes-dev libfreetype-dev libharfbuzz-dev >/dev/null
+    libxcursor-dev libxfixes-dev libfreetype-dev libharfbuzz-dev \
+    libwayland-dev libxkbcommon-dev libegl-dev >/dev/null
 else
   echo "==> apt-get not found; assuming build deps are installed"
 fi
@@ -99,7 +103,7 @@ printf 'int main(void){return 0;}\n' > "$SRCDIR/probe.c"
   || { echo "ERROR: musl-cc probe failed (zig toolchain broken?)" >&2; exit 1; }
 echo "==> C/C++ toolchain: $($ZIGCMD version 2>/dev/null || echo zig)"
 
-# ---- 1. SDL2 (static; X11 loaded at runtime) --------------------------------
+# ---- 1. SDL2 (static; X11+Wayland loaded at runtime) ------------------------
 if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   echo "==> building SDL2 ($SDL2_REF)"
   [ -d "$SRCDIR/SDL" ] || git clone --depth 1 --branch "$SDL2_REF" \
@@ -107,6 +111,7 @@ if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   cmake -S "$SRCDIR/SDL" -B "$SRCDIR/SDL/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_X11=ON -DSDL_X11_SHARED=ON \
+    -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON \
     -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
   cmake --build "$SRCDIR/SDL/build" --target install -j"$(nproc)"
 fi
