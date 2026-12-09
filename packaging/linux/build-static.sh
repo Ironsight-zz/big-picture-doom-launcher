@@ -126,7 +126,7 @@ write_pc harfbuzz  11.3.1 "HarfBuzz"      "-lharfbuzz"
 echo "==> enabling static-link + use-pkgconfig features"
 cp Cargo.toml Cargo.toml.linux-static.bak
 if ! grep -q '"use-pkgconfig"' Cargo.toml; then
-  sed -i 's/\(sdl2[^=]*= *{[^}]*features = \["ttf"\)\]/\1, "use-pkgconfig", "static-link"\]/'
+  sed -i 's/\(sdl2[^=]*= *{[^}]*features = \["ttf"\)\]/\1, "use-pkgconfig", "static-link"\]/' Cargo.toml
 fi
 grep -q '"static-link"' Cargo.toml || {
   echo "ERROR: could not patch Cargo.toml -- edit the sdl2 features by hand" >&2
