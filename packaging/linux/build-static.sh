@@ -54,6 +54,13 @@ if ! rustup target list --installed 2>/dev/null | grep -q "^${TARGET}$"; then
   rustup target add "$TARGET"
 fi
 
+# Force every CMake build below (SDL2, SDL2_ttf, harfbuzz) to compile with the
+# musl toolchain rather than the host glibc gcc.  Otherwise the static musl
+# link fails with a wall of undefined glibc symbols (__snprintf_chk, ftello64,
+# __isoc23_*, _dl_x86_cpu_features, ...).
+export CC=musl-gcc
+export CXX=musl-g++
+
 # ---- 1. SDL2 (static; X11 loaded at runtime) --------------------------------
 if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   echo "==> building SDL2 ($SDL2_REF)"

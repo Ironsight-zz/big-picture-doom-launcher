@@ -91,7 +91,16 @@ def git_fallback(owner, name, token):
         sys.exit("refs endpoint unusable and no git found - install git or push manually")
     work = os.path.join(ROOT, ".gittmp")
     if os.path.isdir(work):
-        shutil.rmtree(work)
+        def _unblock(func, path, err):
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
+            try:
+                func(path)
+            except OSError:
+                pass
+        shutil.rmtree(work, onexc=_unblock)
     url = "https://x-access-token:%s@github.com/%s/%s.git" % (token, owner, name)
     r = subprocess.run([git, "clone", url, work], capture_output=True, text=True)
     if r.returncode != 0:
