@@ -54,12 +54,43 @@ if ! rustup target list --installed 2>/dev/null | grep -q "^${TARGET}$"; then
   rustup target add "$TARGET"
 fi
 
-# Force every CMake build below (SDL2, SDL2_ttf, harfbuzz) to compile with the
-# musl toolchain rather than the host glibc gcc.  Otherwise the static musl
-# link fails with a wall of undefined glibc symbols (__snprintf_chk, ftello64,
-# __isoc23_*, _dl_x86_cpu_features, ...).
-export CC=musl-gcc
-export CXX=musl-g++
+# ---- 0b. self-contained musl C toolchain (zig cc) ----------------------------
+# Force every CMake build below (SDL2, SDL2_ttf, harfbuzz) to compile for musl
+# instead of the host glibc gcc.  The stock apt musl-tools wrapper (musl-gcc)
+# turns out to be header soup on Ubuntu runners: <sys/types.h> resolves into
+# /usr/include/x86_64-linux-musl but <features.h> falls back to glibc's
+# /usr/include/features.h, whose features-time64.h then dies on
+# bits/wordsize.h (the glibc multiarch dir is not in the search path).
+# Instead of fighting that, compile the C side with `zig cc -target
+# x86_64-linux-musl`: zig ships a complete musl headers+libc, so there is no
+# system-header mixing at all.  Rust's own musl toolchain is self-contained
+# and unaffected by this.
+ZIG_VER="${ZIG_VER:-0.17.1}"
+ZIG_SHA="${ZIG_SHA:-3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a}"
+ZIG_TARBALL="zig-x86_64-linux-${ZIG_VER}.tar.xz"
+if command -v zig >/dev/null 2>&1; then
+  ZIGCMD="$(command -v zig)"
+else
+  ZIGCMD="$ROOT/.linux-static/zig/zig"
+  if [ ! -x "$ZIGCMD" ]; then
+    echo "==> downloading zig ${ZIG_VER} (self-contained musl toolchain)"
+    mkdir -p "$(dirname "$ZIGCMD")"
+    wget -qO "$SRCDIR/$ZIG_TARBALL" "https://ziglang.org/download/${ZIG_VER}/${ZIG_TARBALL}"
+    echo "${ZIG_SHA}  $SRCDIR/$ZIG_TARBALL" | sha256sum -c - >/dev/null
+    tar xJf "$SRCDIR/$ZIG_TARBALL" -C "$(dirname "$ZIGCMD")" --strip-components=1
+  fi
+fi
+WRAPDIR="$ROOT/.linux-static/bin"
+mkdir -p "$WRAPDIR"
+printf '#!/bin/sh\nexec "%s" cc -target x86_64-linux-musl "$@"\n' "$ZIGCMD" > "$WRAPDIR/musl-cc"
+printf '#!/bin/sh\nexec "%s" c++ -target x86_64-linux-musl "$@"\n' "$ZIGCMD" > "$WRAPDIR/musl-c++"
+chmod +x "$WRAPDIR/musl-cc" "$WRAPDIR/musl-c++"
+export CC="$WRAPDIR/musl-cc"
+export CXX="$WRAPDIR/musl-c++"
+# fail fast if the toolchain can't even preprocess a musl header pair
+printf '#include <features.h>\n#include <sys/types.h>\n' | "$WRAPDIR/musl-cc" -x c -fsyntax-only - \
+  || { echo "ERROR: musl-cc probe failed (zig toolchain broken?)" >&2; exit 1; }
+echo "==> C/C++ toolchain: $($ZIGCMD version 2>/dev/null || echo zig)"
 
 # ---- 1. SDL2 (static; X11 loaded at runtime) --------------------------------
 if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
@@ -99,7 +130,7 @@ if [ ! -f "$PREFIX/lib/libfreetype.a" ]; then
   echo "==> building freetype ($FREETYPE_REF) [fallback]"
   [ -d "$SRCDIR/freetype" ] || git clone --depth 1 --branch "$FREETYPE_REF" \
     https://github.com/freetype/freetype "$SRCDIR/freetype"
-  ( cd "$SRCDIR/freetype" && CC=musl-gcc ./configure --prefix="$PREFIX" \
+  ( cd "$SRCDIR/freetype" && CC="$WRAPDIR/musl-cc" ./configure --prefix="$PREFIX" \
       --enable-static --disable-shared && make -j"$(nproc)" && make install )
 fi
 if [ ! -f "$PREFIX/lib/libharfbuzz.a" ]; then
