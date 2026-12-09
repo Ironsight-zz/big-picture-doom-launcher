@@ -82,8 +82,11 @@ else
 fi
 WRAPDIR="$ROOT/.linux-static/bin"
 mkdir -p "$WRAPDIR"
-printf '#!/bin/sh\nexec "%s" cc -target x86_64-linux-musl "$@"\n' "$ZIGCMD" > "$WRAPDIR/musl-cc"
-printf '#!/bin/sh\nexec "%s" c++ -target x86_64-linux-musl "$@"\n' "$ZIGCMD" > "$WRAPDIR/musl-c++"
+# rustc forwards --target=<rust triple> down to C compilers, and zig cannot
+# parse rust triples ("unknown" is not a zig OS), so the wrappers strip any
+# such --target and pin the musl target themselves.
+printf '#!/usr/bin/env bash\n# rustc forwards --target=<rust triple> to C compilers; zig cannot parse\n# rust triples (unknown OS), so strip them and pin the musl target.\nargs=()\nfor a in "$@"; do\n  case "$a" in\n    --target=*-unknown-linux-musl|--target=*-unknown-linux-gnu) ;;\n    *) args+=("$a") ;;\n  esac\ndone\nexec "%s" cc -target x86_64-linux-musl "${args[@]}"\n' "$ZIGCMD" > "$WRAPDIR/musl-cc"
+printf '#!/usr/bin/env bash\n# rustc forwards --target=<rust triple> to C compilers; zig cannot parse\n# rust triples (unknown OS), so strip them and pin the musl target.\nargs=()\nfor a in "$@"; do\n  case "$a" in\n    --target=*-unknown-linux-musl|--target=*-unknown-linux-gnu) ;;\n    *) args+=("$a") ;;\n  esac\ndone\nexec "%s" c++ -target x86_64-linux-musl "${args[@]}"\n' "$ZIGCMD" > "$WRAPDIR/musl-c++"
 chmod +x "$WRAPDIR/musl-cc" "$WRAPDIR/musl-c++"
 export CC="$WRAPDIR/musl-cc"
 export CXX="$WRAPDIR/musl-c++"
