@@ -87,8 +87,12 @@ printf '#!/bin/sh\nexec "%s" c++ -target x86_64-linux-musl "$@"\n' "$ZIGCMD" > "
 chmod +x "$WRAPDIR/musl-cc" "$WRAPDIR/musl-c++"
 export CC="$WRAPDIR/musl-cc"
 export CXX="$WRAPDIR/musl-c++"
-# fail fast if the toolchain can't even preprocess a musl header pair
-printf '#include <features.h>\n#include <sys/types.h>\n' | "$WRAPDIR/musl-cc" -x c -fsyntax-only - \
+export ZIG_GLOBAL_CACHE_DIR="$ROOT/.linux-static/zig-cache"
+# fail fast with a real compile+link, not just preprocessing: -fsyntax-only
+# writes no object file, which trips zig's cache rename into a FileNotFound
+# error even when the toolchain itself is fine.
+printf 'int main(void){return 0;}\n' > "$SRCDIR/probe.c"
+"$WRAPDIR/musl-cc" "$SRCDIR/probe.c" -o "$SRCDIR/probe" \
   || { echo "ERROR: musl-cc probe failed (zig toolchain broken?)" >&2; exit 1; }
 echo "==> C/C++ toolchain: $($ZIGCMD version 2>/dev/null || echo zig)"
 
