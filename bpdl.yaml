@@ -1,6 +1,6 @@
 id: io.github.ironsightzz.bpdl
 runtime: org.freedesktop.Platform
-runtime-version: "25.08"
+runtime-version: "24.08"
 sdk: org.freedesktop.Sdk
 command: bpdl
 finish-args:
@@ -9,18 +9,32 @@ finish-args:
   - --socket=x11
   - --socket=pulseaudio
   - --device=dri
-# The bpdl binary is a static musl build (SDL2/ttf/harfbuzz all linked in),
-# so no library modules are needed - they would also trip SDL's in-tree guard.
 modules:
+  - name: SDL2
+    buildsystem: cmake
+    config-opts:
+      - -DSDL_SHARED=ON
+      - -DSDL_STATIC=OFF
+    sources:
+      - type: git
+        url: https://github.com/libsdl-org/SDL
+        tag: release-2.32.0
+  - name: SDL2_ttf
+    buildsystem: cmake
+    build-options:
+      env:
+        CMAKE_PREFIX_PATH: /app
+    sources:
+      - type: git
+        url: https://github.com/libsdl-org/SDL_ttf
+        tag: release-2.24.0
   - name: bpdl
     buildsystem: simple
     build-commands:
       - install -Dm755 bpdl /app/bin/bpdl
       - install -Dm644 font.ttf /app/bin/font.ttf
       - install -Dm644 packaging/bpdl.desktop /app/share/applications/io.github.ironsightzz.bpdl.desktop
-      # flatpak-builder's export check only exports icons whose filename starts
-      # with the app id - hence the io.github.ironsightzz.bpdl name.
-      - install -Dm644 packaging/icon/io.github.ironsightzz.bpdl.png /app/share/icons/hicolor/512x512/apps/io.github.ironsightzz.bpdl.png
+      - install -Dm644 packaging/icon/bpdl.png /app/share/icons/hicolor/512x512/apps/bpdl.png
     sources:
       - type: dir
         path: dist/flatpak-stage

@@ -108,6 +108,15 @@ if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   echo "==> building SDL2 ($SDL2_REF)"
   [ -d "$SRCDIR/SDL" ] || git clone --depth 1 --branch "$SDL2_REF" \
     https://github.com/libsdl-org/SDL "$SRCDIR/SDL"
+  # zig cc -target x86_64-linux-musl leaves CMAKE_REQUIRED_* polluted once
+  # Wayland is found; CheckPTHREAD's link test then fails and SDL aborts the
+  # whole configure ("Threads are needed by many SDL subsystems"). Reset the
+  # check state around CheckPTHREAD so its test compiles cleanly.
+  SDLCHK="$SRCDIR/SDL/cmake/sdlchecks.cmake"
+  if [ -f "$SDLCHK" ] && ! grep -q "CHECKSTATE-FOR-PTHREAD" "$SDLCHK"; then
+    sed -i '/^macro(CheckPTHREAD)$/a cmake_push_check_state(RESET) # CHECKSTATE-FOR-PTHREAD' "$SDLCHK"
+    sed -i '/CHECKSTATE-FOR-PTHREAD/,/^endmacro()$/{/^endmacro()$/i\cmake_pop_check_state()}' "$SDLCHK"
+  fi
   cmake -S "$SRCDIR/SDL" -B "$SRCDIR/SDL/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_X11=ON -DSDL_X11_SHARED=ON \
