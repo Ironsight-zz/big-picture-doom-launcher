@@ -61,7 +61,7 @@ def sha(b):
 
 
 def collect():
-    tops = ["Cargo.toml", "Cargo.lock", ".gitignore", "README.md", "bpdl.yaml",
+    tops = ["Cargo.toml", "Cargo.lock", ".gitignore", ".cargo/config.toml", "README.md", "bpdl.yaml",
             ".github/workflows/build.yml",
             ".github/workflows/build-linux.yml", "push.py", "font.ttf",
             "src/main.rs", "libs/SDL2.dll", "libs/SDL2.lib",

@@ -1,0 +1,3 @@
+[env]
+# linker search path for SDL2.lib / SDL2_ttf.lib (kept in the sandbox's libs dir)
+RUSTFLAGS = "-L C:/Users/asmit/.unsloth/studio/sandbox/__LOCALID_XzWSP4e/libs"

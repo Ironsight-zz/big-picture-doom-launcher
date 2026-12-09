@@ -136,6 +136,8 @@ grep -q '"static-link"' Cargo.toml || {
 # ---- 5. build --------------------------------------------------------------------
 echo "==> cargo build --target ${TARGET}"
 PKG_CONFIG_PATH="$PCDIR${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
+  PKG_CONFIG_ALLOW_CROSS=1 \
+  PKG_CONFIG=pkg-config \
   cargo build --release --target "$TARGET"
 
 EXE="target/$TARGET/release/bpdl"
