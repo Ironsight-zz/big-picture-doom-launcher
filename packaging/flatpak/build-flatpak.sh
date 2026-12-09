@@ -28,5 +28,5 @@ else
   flatpak install --user --noninteractive flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
 fi
 flatpak-builder build bpdl.yaml
-flatpak build-bundle build dist/bpdl.flatpak io.github.ironsight-zz.bpdl
+flatpak build-bundle build dist/bpdl.flatpak io.github.ironsightzz.bpdl
 echo "flatpak: dist/bpdl.flatpak"

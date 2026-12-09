@@ -16,7 +16,7 @@ rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/usr/bin" "$PKG/usr/share/applications" "$PKG/usr/share/icons/hicolor/512x512/apps"
 cp "$BIN" "$PKG/usr/bin/bpdl"
 cp font.ttf "$PKG/usr/bin/font.ttf"
-cp packaging/bpdl.desktop "$PKG/usr/share/applications/io.github.ironsight-zz.bpdl.desktop"
+cp packaging/bpdl.desktop "$PKG/usr/share/applications/io.github.ironsightzz.bpdl.desktop"
 cp packaging/icon/bpdl.png "$PKG/usr/share/icons/hicolor/512x512/apps/bpdl.png"
 SIZE="$(du -sk "$PKG" | cut -f1)"
 cat > "$PKG/DEBIAN/control" <<EOF

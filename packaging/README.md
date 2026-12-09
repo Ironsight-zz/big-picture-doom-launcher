@@ -50,9 +50,9 @@ flatpak-builder's own choice), runs flatpak-builder and bundles to `dist/bpdl.fl
 Test it:
 ```
 flatpak --user install -y dist/bpdl.flatpak
-flatpak run io.github.ironsight-zz.bpdl
+flatpak run io.github.ironsightzz.bpdl
 ```
-Flathub: `io.github.ironsight-zz.bpdl` must match your GitHub user (io.github namespace) -
+Flathub: `io.github.ironsightzz.bpdl` must match your GitHub user (io.github namespace) -
 change the id, or submit the repo to flathub/flathub with the manifest under `flatpak/`.
 For submission, switch the bpdl module's `sources` from the staged dir to a git URL/tag.
 
