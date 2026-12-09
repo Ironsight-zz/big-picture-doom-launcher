@@ -78,6 +78,42 @@ def collect():
     return out
 
 
+def git_fallback(owner, name, token):
+    """The REST refs endpoint can 404 even with full permissions - push via the git protocol."""
+    import shutil, subprocess
+    git = shutil.which("git")
+    if not git:
+        for c in (r"C:\Users\asmit\minGit\cmd\git.exe", r"C:\Program Files\Git\cmd\git.exe"):
+            if os.path.isfile(c):
+                git = c
+                break
+    if not git:
+        sys.exit("refs endpoint unusable and no git found - install git or push manually")
+    work = os.path.join(ROOT, ".gittmp")
+    if os.path.isdir(work):
+        shutil.rmtree(work)
+    url = "https://x-access-token:%s@github.com/%s/%s.git" % (token, owner, name)
+    r = subprocess.run([git, "clone", url, work], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("git clone failed: " + (r.stderr or "")[-300:])
+    for f in collect():
+        src = os.path.join(ROOT, f.replace("/", os.sep))
+        dst = os.path.join(work, f.replace("/", os.sep))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copy2(src, dst)
+    subprocess.run([git, "-C", work, "config", "user.name", "Ironsight-zz"], capture_output=True)
+    subprocess.run([git, "-C", work, "config", "user.email", "ironsight-zz@users.noreply.github.com"], capture_output=True)
+    subprocess.run([git, "-C", work, "add", "-A"], capture_output=True)
+    r = subprocess.run([git, "-C", work, "commit", "-m", MSG], capture_output=True, text=True)
+    if r.returncode != 0 and "nothing to commit" not in (r.stdout or ""):
+        sys.exit("git commit failed: " + (r.stderr or "")[-300:])
+    r = subprocess.run([git, "-C", work, "push", "origin", "main"], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("git push failed: " + (r.stderr or "")[-300:])
+    shutil.rmtree(work, ignore_errors=True)
+    print("== pushed via git protocol")
+
+
 def push(token, public):
     st, me = api("GET", "/user", token)
     if st != 200:
@@ -129,14 +165,17 @@ def push(token, public):
     print("== commit:", com["sha"])
     st, _ = api("POST", "/repos/%s/%s/refs" % (owner, name), token,
                 {"ref": "refs/heads/main", "sha": com["sha"]})
-    if st == 422:  # branch already exists -> force it onto our commit
-        st, _ = api("PATCH", "/repos/%s/%s/refs/heads/main" % (owner, name), token,
-                   {"sha": com["sha"], "force": True})
-        if st not in (200, 201):
-            die("ref patch", st, _)
-        print("== branch main force-updated")
-    elif st not in (200, 201):
-        die("ref", st, _)
+    if st in (200, 201):
+        print("== branch main updated")
+    else:
+        # 422 = branch exists (force it); 404 = refs endpoint unusable (git fallback)
+        st2, _ = api("PATCH", "/repos/%s/%s/refs/heads/main" % (owner, name), token,
+                     {"sha": com["sha"], "force": True})
+        if st2 in (200, 201):
+            print("== branch main force-updated")
+        else:
+            print("== refs endpoint unusable (HTTP %s/%s), falling back to git protocol" % (st, st2))
+            git_fallback(owner, name, token)
     if default_branch != "main":
         api("PATCH", "/repos/%s/%s" % (owner, name), token, {"default_branch": "main"})
         api("DELETE", "/repos/%s/%s/refs/heads/%s" % (owner, name, default_branch), token)

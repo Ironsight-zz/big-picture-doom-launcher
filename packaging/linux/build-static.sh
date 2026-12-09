@@ -7,7 +7,7 @@
 #   * SDL2 is built static from source. SDL_X11_SHARED (default ON) makes SDL2
 #     dlopen the X11 stack at runtime, so the binary needs no X11 libs at build
 #     time -- only the headers. The Steam Deck ships all of those system libs.
-#   * SDL2_ttf is built with SDLTTF_VENDORED=ON, which compiles freetype and
+#   * SDL2_ttf is built with SDL2TTF_VENDORED=ON, which compiles freetype and
 #     harfbuzz as static libraries too (fallback builds below if not installed).
 #   * Rust builds via the static-link + use-pkgconfig features; the script
 #     writes any missing .pc files so the linker resolves SDL2/SDL2_ttf/
@@ -44,7 +44,7 @@ if command -v apt-get >/dev/null 2>&1; then
   $SUDO apt-get install -y build-essential cmake pkg-config git wget ca-certificates \
     musl-dev musl-tools \
     libx11-dev libxext-dev libxi-dev libxrandr-dev libxss-dev \
-    libxcursor-dev libxfixes-dev >/dev/null
+    libxcursor-dev libxfixes-dev libfreetype-dev libharfbuzz-dev >/dev/null
 else
   echo "==> apt-get not found; assuming build deps are installed"
 fi
@@ -82,7 +82,7 @@ if [ ! -f "$PREFIX/lib/libSDL2_ttf.a" ]; then
   [ -d "$SRCDIR/SDL_ttf" ] || git clone --depth 1 --branch "$SDL2_TTF_REF" \
     --recurse-submodules https://github.com/libsdl-org/SDL_ttf "$SRCDIR/SDL_ttf"
   cmake -S "$SRCDIR/SDL_ttf" -B "$SRCDIR/SDL_ttf/build" -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DSDLTTF_VENDORED=ON \
+    -DCMAKE_INSTALL_PREFIX="$PREFIX" -DSDL2TTF_VENDORED=ON \
     -DBUILD_SHARED_LIBS=OFF
   cmake --build "$SRCDIR/SDL_ttf/build" --target install -j"$(nproc)"
 fi
