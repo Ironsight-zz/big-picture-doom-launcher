@@ -1,12 +1,13 @@
 # Big Picture Doom Launcher
 
 **BPDL** - fullscreen, gamepad/touch-friendly launcher for DOOM, written in Rust + SDL2,
-built for game-console-style PCs: 800p fullscreen, dark theme, controller/touch friendly.
+built for game-console-style PCs: native-resolution fullscreen (letterboxed
+800x600 design), dark theme, controller/touch friendly.
 Pick your IWAD, pick your PWADs, favorite your clients, launch. A built-in
 **idgames browser** searches Doomworld's servers and downloads wads straight
 into your wad folder.
 
-Tabs: **Games** / **Download** / **Settings** - dark theme, 800p fullscreen.
+Tabs: **Games** / **Download** / **Settings** - dark theme, native-res fullscreen.
 
 ## Building
 

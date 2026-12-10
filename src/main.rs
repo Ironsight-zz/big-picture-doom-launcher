@@ -1,5 +1,6 @@
 // ==================== BIG PICTURE DOOM LAUNCHER (BPDL) ====================
-// fullscreen 800x600 launcher: gamepad + touchscreen friendly
+// fullscreen launcher sized to the display's native resolution: gamepad +
+// touch friendly. 800x600 design space, letterbox-scaled to any aspect ratio.
 // tabs: GAMES (iwad/pwad/client selection + play) / DOWNLOAD (idgames)
 
 use sdl2::event::Event;
@@ -928,6 +929,20 @@ fn canvas_size(c: &mut Canvas<Window>) -> (u32, u32) {
     }
 }
 
+// Native resolution of display 0 -- the desktop's own mode (what SDL reports
+// before any fullscreen mode switch). The window is created at this size so it
+// always matches the machine's display; the 800x600 design space is then
+// letterbox-scaled onto it (aspect preserved, centred). Fallback: 1280x800,
+// the 16:10 panel the Steam Deck / Bazzite uses.
+fn desktop_resolution() -> (i32, i32) {
+    let mut m: sdl2::sys::SDL_DisplayMode = unsafe { std::mem::zeroed() };
+    if unsafe { sdl2::sys::SDL_GetDesktopDisplayMode(0, &mut m) } == 0 && m.w > 0 && m.h > 0 {
+        (m.w, m.h)
+    } else {
+        (1280, 800)
+    }
+}
+
 // ---------------- actions ----------------
 
 impl App {
@@ -1398,7 +1413,12 @@ fn main() {
         }
     }
     let forced = std::env::var_os("SDL_VIDEODRIVER");
-    if forced.is_none() {
+    if let Some(f) = &forced {
+        trace!("video driver forced to {:?}", f);
+    } else if cfg!(unix) {
+        // Only Linux/Unix have x11/wayland to choose between. On Windows,
+        // forcing "x11,wayland" would make SDL refuse to load the native
+        // windows driver ("x11,wayland not available").
         let have_wayland = env_is_set("WAYLAND_DISPLAY");
         let have_x11 = env_is_set("DISPLAY");
         // Build the priority list: wayland first on a Wayland session, else
@@ -1407,8 +1427,6 @@ fn main() {
                     else if have_x11 { "x11,wayland" }
                     else { "x11,wayland" };
         std::env::set_var("SDL_VIDEODRIVER", order);
-    } else {
-        trace!("video driver forced to {:?}", forced);
     }
     let sdl = sdl2::init().expect("sdl init");
     trace!("sdl init ok, driver={}", cur_driver());
@@ -1421,10 +1439,22 @@ fn main() {
     let ttf = sdl2::ttf::init().expect("ttf init");
     trace!("ttf init ok");
     let video = sdl.video().expect("video");
-    let window = video
-        .window("Big Picture Doom Launcher", 800, 600)
+    let (nw, nh) = desktop_resolution();
+    trace!("display 0 native: {}x{}", nw, nh);
+    let window = match video
+        .window("Big Picture Doom Launcher", nw as u32, nh as u32)
         .fullscreen_desktop()
-        .build().expect("window");
+        .build()
+    {
+        Ok(w) => w,
+        Err(e) => {
+            // Compositor refused the fullscreen surface (odd mode / aspect
+            // ratio) -- retry as a plain window at the display's resolution.
+            trace!("fullscreen_desktop refused ({:?}) -> windowed {}x{}", e, nw, nh);
+            video.window("Big Picture Doom Launcher", nw as u32, nh as u32)
+                .build().expect("window")
+        }
+    };
     let raw_win = window.raw();
     let mut canvas = window.into_canvas().build().expect("canvas");
 
