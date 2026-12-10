@@ -1,4 +1,4 @@
-# Big Picture Doom Launcher - WIP! Don't bother downloading at this time for other than windows, I am working on the linux cross compile.
+# Big Picture Doom Launcher
 
 **BPDL** - fullscreen, gamepad/touch-friendly launcher for DOOM, written in Rust + SDL2,
 built for game-console-style PCs: native-resolution fullscreen (letterboxed

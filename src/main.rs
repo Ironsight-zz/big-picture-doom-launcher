@@ -589,7 +589,8 @@ impl App {
     fn dt(&mut self, c: &mut Canvas<Window>, x: i32, y: i32, s: &str, fi: usize, col: Color) -> (i32, i32) {
         if s.is_empty() { return (0, 0); }
         let paint = !(x == 0 && y == 0);
-        let font = &self.fonts[fi];
+        if self.fonts.is_empty() { return (0, 0); }
+        let font = &self.fonts[fi.min(self.fonts.len() - 1)];
         let creator = c.texture_creator();
         let mut total_w: i32 = 0;
         let mut x = x;
@@ -1579,6 +1580,11 @@ fn main() {
     candidates.push(PathBuf::from(r"C:\Windows\Fonts\verdana.ttf"));
     candidates.push(PathBuf::from(r"C:\Windows\Fonts\bahnschrift.ttf"));
     candidates.push(PathBuf::from(r"C:\Windows\Fonts\calibri.ttf"));
+    candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/segoeui.ttf"));
+    candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/arial.ttf"));
+    candidates.push(PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
+    candidates.push(PathBuf::from("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"));
+    candidates.push(PathBuf::from("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf"));
     let mut font: Option<Font> = None;
     for c in &candidates {
         if c.is_file() {
@@ -1587,6 +1593,25 @@ fn main() {
             }
             if !fonts.is_empty() { font = ttf.load_font(c, 26).ok(); }
             break;
+        }
+    }
+    if fonts.is_empty() {
+        let mut stack: Vec<PathBuf> = vec![PathBuf::from("/usr/share/fonts")];
+        while let Some(dir) = stack.pop() {
+            if let Ok(entries) = std::fs::read_dir(&dir) {
+                for e in entries.flatten() {
+                    let p = e.path();
+                    if p.is_dir() {
+                        stack.push(p);
+                    } else if p.extension().and_then(|x| x.to_str()) == Some("ttf") {
+                        if let Ok(f) = ttf.load_font(&p, 26) {
+                            let g: Font<'static, 'static> = unsafe { std::mem::transmute(f) };
+                            fonts.push(g);
+                        }
+                    }
+                }
+            }
+            if !fonts.is_empty() { break; }
         }
     }
     let _ = font;
