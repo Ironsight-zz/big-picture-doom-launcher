@@ -51,7 +51,7 @@ def api(method, path, token, body=None, accept=None, timeout=180):
 
 
 def die(what, st, body):
-    msg = body if isinstance(body, str) else json.dumps(body)[:400]
+    msg = body if isinstance(body, str) else repr(body)[:400]
     print("FAILED %s: HTTP %s\n%s" % (what, st, msg))
     sys.exit(1)
 
@@ -220,6 +220,30 @@ def poll(token):
     sys.exit("poll timeout")
 
 
+def dl_zip(url, token):
+    """Artifact zips 302 to blob storage; re-sending the auth header there 401s,
+    so follow redirects manually and drop auth when the host changes."""
+    import http.client as hc
+    from urllib.parse import urlsplit
+    cur, auth = url, True
+    while True:
+        u = urlsplit(cur)
+        conn = hc.HTTPSConnection(u.netloc, timeout=600)
+        h = {"User-Agent": "bpdl", "Accept": "application/vnd.github+json"}
+        if auth:
+            h["Authorization"] = "Bearer " + token
+        conn.request("GET", u.path + (("?" + u.query) if u.query else ""), headers=h)
+        r = conn.getresponse()
+        body = r.read()
+        if r.status in (301, 302, 307, 308) and r.getheader("Location"):
+            nxt = r.getheader("Location")
+            auth = urlsplit(nxt).netloc == u.netloc
+            conn.close()
+            cur = nxt
+            continue
+        return r.status, body
+
+
 def artifacts(token, run_id):
     st, me = api("GET", "/user", token)
     if st != 200:
@@ -233,7 +257,7 @@ def artifacts(token, run_id):
     os.makedirs(out, exist_ok=True)
     for a in al.get("artifacts", []):
         print("== artifact: %-28s %s bytes" % (a["name"], a.get("size_in_bytes")))
-        st, data = api("GET", a["archive_download_url"], token, timeout=600)
+        st, data = dl_zip(a["archive_download_url"], token)
         if st != 200:
             die("artifact dl " + a["name"], st, data)
         zp = os.path.join(out, a["name"] + ".zip")
