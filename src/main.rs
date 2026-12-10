@@ -444,7 +444,7 @@ enum Hit {
     TabGames, TabDownload, TabSettings, Play, Quit,
     SlotIwad, SlotPwAdd, SlotClient, SlotWadFolder, SlotPw(usize), SlotPwDel(usize),
     SearchBtn, SearchBar, DlRow(usize), Key(char), KeySp, KeyBk, KeyShift, KeyDone,
-    SetComp(i32), CompNext, SlotArgs,
+    SetComp(i32), CompMenu, CompClose, SlotArgs,
     BDir(PathBuf), BFile(PathBuf), BUp, None,
 }
 
@@ -483,6 +483,9 @@ struct App {
     dl_file: String,
     complevel: i32,
     args: String,
+    comp_menu: bool,
+    comp_sel: usize,
+    comp_scroll: usize,
     kb_target: KbTarget,
     hits: Vec<(Rect, Hit)>,
     texcache: HashMap<u64, sdl2::render::Texture<'static>>,
@@ -531,6 +534,9 @@ impl App {
             dl_file: String::new(),
             complevel: cfg.complevel,
             args: cfg.args,
+            comp_menu: false,
+            comp_sel: 0,
+            comp_scroll: 0,
             kb_target: KbTarget::Search,
             hits: Vec::new(),
             texcache: HashMap::new(),
@@ -567,16 +573,18 @@ impl App {
             None if self.complevel == COMP_NONE => "NONE".to_string(),
             None => format!("({})", self.complevel),
         };
-        rows.push(Gr { label: "COMPLEVEL".to_string(), value: cur, hit: Hit::CompNext, dim: false });
-        rows.push(Gr { label: "NONE".to_string(), value: "NO ARGUMENT".to_string(), hit: Hit::SetComp(COMP_NONE), dim: true });
-        for (v, name) in COMPLEVELS {
-            let sel = self.complevel == *v;
-            let pre = if sel { "> " } else { "  " };
-            rows.push(Gr { label: v.to_string(), value: format!("{}{}", pre, name), hit: Hit::SetComp(*v), dim: false });
-        }
+        rows.push(Gr { label: "COMPLEVEL".to_string(), value: format!("{}  [LIST]", cur), hit: Hit::CompMenu, dim: false });
         let a = self.args.clone();
         rows.push(Gr { label: "CUSTOM ARGS".to_string(), value: if a.is_empty() { "<EMPTY> - TAP TO EDIT".to_string() } else { a }, hit: Hit::SlotArgs, dim: self.args.is_empty() });
         rows
+    }
+
+    /// complevel dropdown popup items: CANCEL, NONE, then every level
+    fn comp_items(&self) -> Vec<(Hit, String, String)> {
+        let mut v = vec![(Hit::CompClose, "..".to_string(), "CANCEL".to_string())];
+        v.push((Hit::SetComp(COMP_NONE), "NONE".to_string(), "NO ARGUMENT".to_string()));
+        for (val, name) in COMPLEVELS { v.push((Hit::SetComp(*val), val.to_string(), (*name).to_string())); }
+        v
     }
 
     fn fr(&mut self, c: &mut Canvas<Window>, x: i32, y: i32, w: i32, h: i32, col: Color) {
@@ -675,12 +683,13 @@ impl App {
             self.dt(c, 24, ty, &r.label, 3, lc);
             let vc = if r.hit == Hit::SlotPwAdd { C_ACC } else if sel { C_TEXT } else { C_TEXT };
             self.dt(c, 210, ty, &fit_name(&r.value, 38), 3, vc);
+            self.hits.push((Rect::new(8, y, 784, 50), r.hit.clone()));
             if let Hit::SlotPw(pi) = r.hit {
                 self.fr(c, 720, y, 72, 50, C_PANEL2);
                 self.dt(c, 744, ty, "x", 3, C_TEXT);
+                // pushed last: click() resolves hits in reverse, so the X wins over the row rect
                 self.hits.push((Rect::new(720, y, 72, 50), Hit::SlotPwDel(pi)));
             }
-            self.hits.push((Rect::new(8, y, 784, 50), r.hit.clone()));
         }
         // footer: PLAY + status
         self.fr(c, 0, 544, W, 56, C_PANEL);
@@ -794,10 +803,30 @@ impl App {
             self.dt(c, 210, ty, &fit_name(&r.value, 38), 3, if sel { C_TEXT } else if r.dim { C_DIM } else { C_TEXT });
             self.hits.push((Rect::new(8, y, 784, 50), r.hit.clone()));
         }
+        // complevel dropdown popup overlay
+        if self.comp_menu {
+            let items = self.comp_items();
+            let vis = 9;
+            if self.comp_sel < self.comp_scroll { self.comp_scroll = self.comp_sel; }
+            if self.comp_sel >= self.comp_scroll + vis { self.comp_scroll = self.comp_sel - vis + 1; }
+            for i in self.comp_scroll..items.len().min(self.comp_scroll + vis) {
+                let y = 58 + (i as i32 - self.comp_scroll as i32) * ROW_H;
+                let sel = self.comp_sel == i;
+                let (hit, label, value) = items[i].clone();
+                self.fr(c, 8, y, 784, 50, C_BG);
+                if sel { self.fr(c, 8, y, 784, 50, C_SEL); }
+                self.fr(c, 8, y + 49, 784, 1, C_LINE);
+                if sel { self.fr(c, 8, y, 4, 50, C_ACC); }
+                let lc = if i == 0 { C_DIM } else { C_TEXT };
+                self.dt(c, 24, y + 12, &label, 3, lc);
+                self.dt(c, 210, y + 12, &fit_name(&value, 38), 3, if sel { C_TEXT } else { lc });
+                self.hits.push((Rect::new(8, y, 784, 50), hit));
+            }
+        }
         // footer: hint + status
         self.fr(c, 0, 544, W, 56, C_PANEL);
         self.fr(c, 0, 544, W, 1, C_LINE);
-        self.dt(c, 16, 560, "L/R: TABS", 2, C_DIM);
+        self.dt(c, 16, 560, if self.comp_menu { "MOVE: UP/DN" } else { "L/R: TABS" }, 2, C_DIM);
         let st = self.status.clone();
         let stc = if self.status_ok { C_OK } else { C_ERR };
         self.dt(c, 246, 562, &fit_text(&st, 28), 3, stc);
@@ -986,14 +1015,14 @@ impl App {
             Hit::SearchBtn => self.run_search(),
             Hit::SearchBar => { self.kb = 0; self.kb_target = KbTarget::Search; self.screen = Screen::Keyboard; }
             Hit::SlotArgs => { self.kb = 0; self.kb_target = KbTarget::Args; self.screen = Screen::Keyboard; }
-            Hit::SetComp(v) => { self.complevel = v; self.save_cfg(); self.set_status(&format!("COMPLEVEL {}", v), true); }
-            Hit::CompNext => {
-                let order: Vec<i32> = std::iter::once(COMP_NONE).chain(COMPLEVELS.iter().map(|(v, _)| *v)).collect();
-                let i = order.iter().position(|x| *x == self.complevel).unwrap_or(0);
-                self.complevel = order[(i + 1) % order.len()];
-                self.save_cfg();
-                self.set_status(&format!("COMPLEVEL {}", self.complevel), true);
+            Hit::SetComp(v) => { self.complevel = v; self.save_cfg(); self.comp_menu = false; self.set_status(&format!("COMPLEVEL {}", v), true); }
+            Hit::CompMenu => {
+                self.comp_menu = true;
+                let items = self.comp_items();
+                self.comp_sel = items.iter().position(|it| matches!(it.0, Hit::SetComp(v) if v == self.complevel)).unwrap_or(1);
+                self.comp_scroll = self.comp_sel.min(1);
             }
+            Hit::CompClose => { self.comp_menu = false; }
             Hit::DlRow(i) => { self.res_sel = i; self.download_row(i); }
             Hit::BUp => self.b_up(),
             Hit::BDir(p) => {
@@ -1187,8 +1216,9 @@ impl App {
         let mut cmd = Command::new(&c);
         cmd.arg("-iwad").arg(&w);
         if !self.pwads.is_empty() {
-            let files = self.pwads.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(",");
-            cmd.arg("-file").arg(files);
+            // one -file per pwad: DSDA, Woof, GZDoom/UZDoom and PrBoom+ all take repeated -file,
+            // comma-joined lists are port-specific, and pk3 mods flow through the same path
+            for p in &self.pwads { cmd.arg("-file").arg(p); }
         }
         if self.complevel != COMP_NONE {
             cmd.arg("-complevel").arg(self.complevel.to_string());
@@ -1224,7 +1254,14 @@ impl App {
                     self.sel = s;
                     if self.tab == Tab::Download { self.res_sel = s; }
                 } else if dy != 0 {
-                    if self.tab == Tab::Settings {
+                    if self.tab == Tab::Settings && self.comp_menu {
+                        // complevel dropdown: walk the popup list
+                        let n = self.comp_items().len();
+                        let s = self.comp_sel as i32 + dy;
+                        self.comp_sel = s.clamp(0, n as i32 - 1) as usize;
+                        if self.comp_sel < self.comp_scroll { self.comp_scroll = self.comp_sel; }
+                        if self.comp_sel >= self.comp_scroll + 9 { self.comp_scroll = self.comp_sel - 8; }
+                    } else if self.tab == Tab::Settings {
                         // plain list: no PLAY/QUIT row, clamp at the ends
                         let n = self.settings_rows().len();
                         if n > 0 {
@@ -1254,8 +1291,13 @@ impl App {
         match self.screen {
             Screen::Main => {
                 if self.tab == Tab::Settings {
-                    let rows = self.settings_rows();
-                    if let Some(g) = rows.get(self.sel) { let h = g.hit.clone(); self.apply_hit(&h); }
+                    if self.comp_menu {
+                        let items = self.comp_items();
+                        if let Some(it) = items.get(self.comp_sel) { let h = it.0.clone(); self.apply_hit(&h); }
+                    } else {
+                        let rows = self.settings_rows();
+                        if let Some(g) = rows.get(self.sel) { let h = g.hit.clone(); self.apply_hit(&h); }
+                    }
                 } else if self.tab == Tab::Games {
                     let rows = self.game_rows();
                     if self.sel > rows.len() { self.quit = true; }
@@ -1322,7 +1364,7 @@ impl App {
             }
             Screen::Keyboard => { self.screen = Screen::Main; }
             // B must NOT close the app from the main screen anymore — the QUIT button does
-            Screen::Main => {}
+            Screen::Main => { if self.comp_menu { self.comp_menu = false; } }
         }
     }
 

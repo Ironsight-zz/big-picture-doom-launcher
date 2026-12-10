@@ -1,37 +1,43 @@
 #!/usr/bin/env python3
-"""Create the v0.1.0 release on big-picture-doom-launcher and upload artifacts.
+"""Create the vX.Y.Z release on big-picture-doom-launcher and upload artifacts.
 
 Usage: python release.py            (token from GH_TOKEN env or .tok file)
 
 Steps:
   1. read main HEAD sha
-  2. move tag v0.1.0 to HEAD (delete + recreate ref) if it points elsewhere
-  3. POST /releases  (tag v0.1.0, target_commitish = HEAD sha)
+  2. move tag to HEAD (delete + recreate ref) if it points elsewhere
+  3. POST /releases  (target_commitish = HEAD sha)
   4. upload each dist/ asset as application/octet-stream
 """
 import sys, os, json, urllib.request, urllib.error, urllib.parse
 
 OWNER, REPO = "Ironsight-zz", "big-picture-doom-launcher"
-TAG, NAME = "v0.1.0", "v0.1.0 - Big Picture Doom Launcher"
+TAG, NAME = "v0.1.1", "v0.1.1 - Big Picture Doom Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 ASSETS = [
     "bpdl.flatpak",
     "bpdl-linux-x86_64.tar.gz",
     "bpdl-x86_64.AppImage",
-    "bpdl_0.1.0_amd64.deb",
+    "bpdl_0.1.1_amd64.deb",
     "bpdl-win64.zip",
 ]
-BODY = """First tagged release of **Big Picture Doom Launcher** (BPDL) - a fullscreen
-800p DOOM launcher in Rust + SDL2, controller/touch-friendly, with an
-idgames wad browser. Dark theme.
+BODY = """**New in 0.1.1**
+- fixed PWAD launch args - multiple PWADs / PK3s now pass `-file` once per file instead of one comma-joined blob (Ultimate Doom Editor used to error out on them)
+- the **X** button on an added PWAD row now removes it from the list
+- COMPLEVEL in Settings is a popup list instead of a full tab's worth of rows
+- PWAD browser accepts **.pk3** files for GZDoom / Ultimate Doom Editor
+
+**Big Picture Doom Launcher** (BPDL) - a fullscreen DOOM launcher in Rust + SDL2 (native desktop resolution,
+aspect kept), controller/touch-friendly, with an idgames wad browser.
+Dark theme.
 
 | Asset | Target | Install / run |
 |---|---|---|
 | `bpdl.flatpak` | Linux (any) | `flatpak --user install -y bpdl.flatpak` then `flatpak run io.github.ironsightzz.bpdl` |
 | `bpdl-linux-x86_64.tar.gz` | Linux x86_64 | untar, run `bpdl` - fully static musl build, no system deps |
 | `bpdl-x86_64.AppImage` | Linux x86_64 | `chmod +x && ./bpdl-x86_64.AppImage` (needs FUSE or `--appimage-extract`) |
-| `bpdl_0.1.0_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.0_amd64.deb` |
+| `bpdl_0.1.1_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.1_amd64.deb` |
 | `bpdl-win64.zip` | Windows x64 | unzip, run `bpdl.exe` (SDL2 DLLs bundled) |
 """
 
@@ -83,6 +89,10 @@ def main():
     st, b = api("GET", "/repos/%s/%s/releases/tags/%s" % (OWNER, REPO, TAG), tok)
     if st == 200:
         rel = json.loads(b)
+        if rel.get("body") != BODY:
+            api("PATCH", "/repos/%s/%s/releases/%d" % (OWNER, REPO, rel["id"]), tok,
+                {"body": BODY})
+            print("release body refreshed")
         print("release (existing):", rel["html_url"])
     else:
         st, b = api("POST", "/repos/%s/%s/releases" % (OWNER, REPO), tok,
