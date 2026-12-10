@@ -1377,25 +1377,50 @@ fn main() {
         ($($a:tt)*) => { if dbg { eprintln!("[bpdl] {}", format_args!($($a)*)); } };
     }
     trace!("start, exe_dir={}", exe_dir.display());
+    // ---- pick a video driver (auto-detect X11 vs Wayland) ------------------
+    // SDL's default probe order can land on either the native Wayland driver or
+    // X11 (XWayland on a Wayland desktop). On some setups one of the two hangs
+    // or produces a window that never appears. So we probe which backends are
+    // reachable and hand SDL a driver-priority list, letting Wayland *and* X11
+    // both work:
+    //   * an explicit SDL_VIDEODRIVER env var always wins (manual override);
+    //   * otherwise prefer Wayland when WAYLAND_DISPLAY is set, then X11 when
+    //     DISPLAY is set; whichever backends are present are kept in order.
+    // SDL2's SDL_VIDEODRIVER hint accepts a comma-separated list and tries each
+    // in order until one works, so listing both makes either display server
+    // work without the user having to force one. We only inject the list when
+    // the user hasn't already set SDL_VIDEODRIVER, so a manual override survives.
+    fn env_is_set(k: &str) -> bool { std::env::var_os(k).map(|v| !v.is_empty()).unwrap_or(false) }
+    fn cur_driver() -> String {
+        unsafe {
+            let p = sdl2::sys::SDL_GetCurrentVideoDriver();
+            if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned() }
+        }
+    }
+    let forced = std::env::var_os("SDL_VIDEODRIVER");
+    if forced.is_none() {
+        let have_wayland = env_is_set("WAYLAND_DISPLAY");
+        let have_x11 = env_is_set("DISPLAY");
+        // Build the priority list: wayland first on a Wayland session, else
+        // x11 first; always include the other as a fallback.
+        let order = if have_wayland { "wayland,x11" }
+                    else if have_x11 { "x11,wayland" }
+                    else { "x11,wayland" };
+        std::env::set_var("SDL_VIDEODRIVER", order);
+    } else {
+        trace!("video driver forced to {:?}", forced);
+    }
     let sdl = sdl2::init().expect("sdl init");
-    trace!("sdl init ok");
-    let ttf = sdl2::ttf::init().expect("ttf init");
-    trace!("ttf init ok");
-    let video = sdl.video().expect("video");
-    // If neither X11 nor Wayland is reachable SDL silently falls back to the
-    // dummy driver: the window "builds" offscreen and nothing ever appears, no
-    // output at all. Say so instead of hanging silently. BPDL_DEBUG=1 traces
-    // every init step on stderr, so a hang shows exactly where it stopped.
-    let driver = unsafe {
-        let p = sdl2::sys::SDL_GetCurrentVideoDriver();
-        if p.is_null() { String::new() } else { std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned() }
-    };
-    trace!("video driver: {}", driver);
-    if driver == "dummy" {
+    trace!("sdl init ok, driver={}", cur_driver());
+    let drv = cur_driver();
+    if drv == "dummy" {
         eprintln!("[bpdl] WARNING: video driver is 'dummy' -- no window will appear.");
         eprintln!("[bpdl]   run from desktop mode, or set DISPLAY / WAYLAND_DISPLAY,");
         eprintln!("[bpdl]   or force one: SDL_VIDEODRIVER=x11|wayland");
     }
+    let ttf = sdl2::ttf::init().expect("ttf init");
+    trace!("ttf init ok");
+    let video = sdl.video().expect("video");
     let window = video
         .window("Big Picture Doom Launcher", 800, 600)
         .fullscreen_desktop()
