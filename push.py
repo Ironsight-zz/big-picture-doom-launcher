@@ -14,7 +14,7 @@ import urllib.request, urllib.error
 API = "https://api.github.com"
 REPO = "big-picture-doom-launcher"
 WF = "build-linux"
-MSG = "BPDL: fullscreen at native desktop resolution (aspect-kept), Windows-safe video driver detection"
+MSG = "v0.1.2: gamepad access to the PWAD X button; wad-folder browser dives (A) and START picks the folder"
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
 

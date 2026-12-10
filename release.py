@@ -12,17 +12,22 @@ Steps:
 import sys, os, json, urllib.request, urllib.error, urllib.parse
 
 OWNER, REPO = "Ironsight-zz", "big-picture-doom-launcher"
-TAG, NAME = "v0.1.1", "v0.1.1 - Big Picture Doom Launcher"
+TAG, NAME = "v0.1.2", "v0.1.2 - Big Picture Doom Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 ASSETS = [
     "bpdl.flatpak",
     "bpdl-linux-x86_64.tar.gz",
     "bpdl-x86_64.AppImage",
-    "bpdl_0.1.1_amd64.deb",
+    "bpdl_0.1.2_amd64.deb",
     "bpdl-win64.zip",
 ]
-BODY = """**New in 0.1.1**
+BODY = """**New in 0.1.2**
+- controller: **right** on a PWAD row parks the selection on that row's **X** button (white highlight), **A** removes the PWAD; left / up / down step back off it
+- wad-folder browser dives into subfolders: **A** (X/A on a controller) enters a folder, **START** picks the open folder as the wad download target
+- wad-folder browser footer now lists the controls, plus a **SELECT FOLDER** button for mouse/touch
+
+**New in 0.1.1**
 - fixed PWAD launch args - multiple PWADs / PK3s now pass `-file` once per file instead of one comma-joined blob (Ultimate Doom Editor used to error out on them)
 - the **X** button on an added PWAD row now removes it from the list
 - COMPLEVEL in Settings is a popup list instead of a full tab's worth of rows
@@ -37,7 +42,7 @@ Dark theme.
 | `bpdl.flatpak` | Linux (any) | `flatpak --user install -y bpdl.flatpak` then `flatpak run io.github.ironsightzz.bpdl` |
 | `bpdl-linux-x86_64.tar.gz` | Linux x86_64 | untar, run `bpdl` - fully static musl build, no system deps |
 | `bpdl-x86_64.AppImage` | Linux x86_64 | `chmod +x && ./bpdl-x86_64.AppImage` (needs FUSE or `--appimage-extract`) |
-| `bpdl_0.1.1_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.1_amd64.deb` |
+| `bpdl_0.1.2_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.2_amd64.deb` |
 | `bpdl-win64.zip` | Windows x64 | unzip, run `bpdl.exe` (SDL2 DLLs bundled) |
 """
 

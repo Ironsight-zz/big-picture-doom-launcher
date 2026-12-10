@@ -36,14 +36,6 @@ const C_ACC: Color = Color { r: 0xff, g: 0x6a, b: 0x1f, a: 255 };
 const C_OK: Color = Color { r: 0x4f, g: 0xd8, b: 0x8a, a: 255 };
 const C_ERR: Color = Color { r: 0xe8, g: 0x5a, b: 0x4f, a: 255 };
 
-fn hash(s: &str) -> u64 {
-    let mut h: u64 = 0xcbf29ce484222325;
-    for b in s.as_bytes() { h ^= *b as u64; h = h.wrapping_mul(0x100000001b3); }
-    h
-}
-
-fn clamp(v: i32, lo: i32, hi: i32) -> i32 { v.max(lo).min(hi) }
-
 fn fit_text(s: &str, max: usize) -> String {
     let mut out = String::new();
     let mut cur = 0usize;
@@ -445,7 +437,7 @@ enum Hit {
     SlotIwad, SlotPwAdd, SlotClient, SlotWadFolder, SlotPw(usize), SlotPwDel(usize),
     SearchBtn, SearchBar, DlRow(usize), Key(char), KeySp, KeyBk, KeyShift, KeyDone,
     SetComp(i32), CompMenu, CompClose, SlotArgs,
-    BDir(PathBuf), BFile(PathBuf), BUp, None,
+    BDir(PathBuf), BFile(PathBuf), BUp, BSelect,
 }
 
 struct BrowseState {
@@ -464,7 +456,6 @@ struct App {
     res_sel: usize,
     kb: usize,
     scroll: usize,
-    bscroll: usize,
     quit: bool,
     sdrag: f32,
     cfg_path: PathBuf,
@@ -492,8 +483,8 @@ struct App {
     fonts: Vec<Font<'static, 'static>>,
     ctrls: Vec<GameController>,
     nav_dir: (i32, i32),
-    nav_ms: u128,
     repl_pw: Option<usize>,
+    xw: Option<usize>,    // Some(i): the X button on PWAD row i holds focus (gamepad)
     ctrl_pa: Vec<bool>,
     sc: f32,
     sox: i32,
@@ -518,7 +509,7 @@ impl App {
         App {
             tab: match cfg.last_tab { 1 => Tab::Download, 2 => Tab::Settings, _ => Tab::Games },
             screen: Screen::Main,
-            sel: 0, res_sel: 0, scroll: 0, bscroll: 0, kb: 0,
+            sel: 0, res_sel: 0, scroll: 0, kb: 0,
             iwad: cfg.iwad,
             pwads: cfg.pwads,
             client: cfg.client,
@@ -544,8 +535,7 @@ impl App {
             ctrls,
             ctrl_pa: Vec::new(),
             nav_dir: (0, 0),
-            nav_ms: 0,
-            repl_pw: None,
+            repl_pw: None, xw: None,
             sc: 1.0, sox: 0, soy: 0,
             drag: None, finger: None, mouse_down: false,
             quit: false, sdrag: 0.0, cfg_path: cfg_path(),
@@ -593,7 +583,7 @@ impl App {
         let rw = (w as f32 * self.sc) as i32;
         let rh = (h as f32 * self.sc) as i32;
         c.set_draw_color(col);
-        c.fill_rect(Rect::new(rx, ry, rw as u32, rh as u32));
+        let _ = c.fill_rect(Rect::new(rx, ry, rw as u32, rh as u32));
     }
 
     fn dt(&mut self, c: &mut Canvas<Window>, x: i32, y: i32, s: &str, fi: usize, col: Color) -> (i32, i32) {
@@ -644,7 +634,7 @@ impl App {
         let mut tfi = 0;
         let mut tw0 = self.dt(c, 0, 0, "BIG PICTURE DOOM", 0, C_ACC).0;
         if tw0 > 296 { tw0 = self.dt(c, 0, 0, "BIG PICTURE DOOM", 1, C_ACC).0; tfi = 1; }
-        if tw0 > 296 { tw0 = self.dt(c, 0, 0, "BIG PICTURE DOOM", 2, C_ACC).0; tfi = 2; }
+        if tw0 > 296 { self.dt(c, 0, 0, "BIG PICTURE DOOM", 2, C_ACC); tfi = 2; }
         self.dt(c, 20, 12, "BIG PICTURE DOOM", tfi, C_ACC);
         let sel_g = self.tab == Tab::Games;
         let sel_d = self.tab == Tab::Download;
@@ -685,8 +675,12 @@ impl App {
             self.dt(c, 210, ty, &fit_name(&r.value, 38), 3, vc);
             self.hits.push((Rect::new(8, y, 784, 50), r.hit.clone()));
             if let Hit::SlotPw(pi) = r.hit {
-                self.fr(c, 720, y, 72, 50, C_PANEL2);
-                self.dt(c, 744, ty, "x", 3, C_TEXT);
+                // focused X: RIGHT on the row (gamepad) parks the selection here,
+                // then A removes the PWAD
+                let xon = self.xw == Some(pi);
+                self.fr(c, 720, y, 72, 50, if xon { C_TEXT } else { C_PANEL2 });
+                let (xgw, _) = self.dt(c, 0, 0, "X", 3, if xon { C_BG } else { C_TEXT });
+                self.dt(c, 720 + (72 - xgw) / 2, ty, "X", 3, if xon { C_BG } else { C_TEXT });
                 // pushed last: click() resolves hits in reverse, so the X wins over the row rect
                 self.hits.push((Rect::new(720, y, 72, 50), Hit::SlotPwDel(pi)));
             }
@@ -869,11 +863,22 @@ impl App {
         }
         self.fr(c, 0, 544, W, 56, C_PANEL);
         self.fr(c, 0, 544, W, 1, C_LINE);
-        let hint = match self.browse.as_ref().unwrap().slot { Slot::WadFolder => "A: SELECT FOLDER   B: CLOSE",
-            Slot::Iwad => "A: OPEN / SELECT IWAD   B: UP",
-            Slot::PwAdd => "A: ADD PWAD   B: UP",
-            _ => "A: OPEN / SELECT   B: UP" };
-        self.dt(c, 16, 562, hint, 3, C_DIM);
+        let slot = self.browse.as_ref().unwrap().slot;
+        if slot == Slot::WadFolder {
+            // controls list for the folder picker: A dives, START picks the open folder
+            self.dt(c, 16, 552, "A: ENTER FOLDER   B: UP", 3, C_DIM);
+            self.dt(c, 16, 574, "START: SELECT THIS FOLDER", 3, C_TEXT);
+            self.fr(c, 508, 550, 276, 42, C_TEXT);
+            self.fr(c, 512, 554, 268, 34, C_ACC);
+            let (bw, _) = self.dt(c, 0, 0, "SELECT FOLDER", 2, C_BG);
+            self.dt(c, 512 + (268 - bw) / 2, 560, "SELECT FOLDER", 2, C_BG);
+            self.hits.push((Rect::new(508, 550, 276, 42), Hit::BSelect));
+        } else {
+            let hint = match slot { Slot::Iwad => "A: OPEN / SELECT IWAD   B: UP",
+                Slot::PwAdd => "A: ADD PWAD   B: UP",
+                _ => "A: OPEN / SELECT   B: UP" };
+            self.dt(c, 16, 562, hint, 3, C_DIM);
+        }
     }
 
     fn draw_keyboard(&mut self, c: &mut Canvas<Window>) {
@@ -908,9 +913,6 @@ impl App {
             }
         }
         // row 4: shift / space / backspace / done
-        let y = 432 + 56;
-        let keys = [(16, 130, if shift { "SHIFT" } else { "SHIFT" }), (154, 170, "SPACE"), (332, 130, "BKSP"), (470, 314, "DONE")];
-        let _ = keys;
         let row4: [(&str, i32, i32, Hit); 4] = [
             (if shift { "SHIFT" } else { "SHIFT" }, 16, 130, Hit::KeyShift),
             ("SPACE", 154, 170, Hit::KeySp),
@@ -937,7 +939,7 @@ impl App {
         self.soy = ((oh as f32 - H as f32 * self.sc) / 2.0) as i32;
         self.hits.clear();
         c.set_draw_color(C_BG);
-        c.fill_rect(Rect::new(0, 0, ow, oh));
+        let _ = c.fill_rect(Rect::new(0, 0, ow, oh));
         match self.screen {
             Screen::Main => {
                 if self.tab == Tab::Games { self.draw_games(c); }
@@ -995,7 +997,6 @@ impl App {
 
     fn apply_hit(&mut self, hit: &Hit) {
         match hit.clone() {
-            Hit::None => {},
             Hit::TabGames => { self.tab = Tab::Games; self.screen = Screen::Main; self.save_cfg(); }
             Hit::TabDownload => { self.tab = Tab::Download; self.screen = Screen::Main; self.save_cfg(); }
             Hit::TabSettings => { self.tab = Tab::Settings; self.screen = Screen::Main; self.save_cfg(); }
@@ -1008,6 +1009,7 @@ impl App {
             Hit::SlotPw(i) => { self.repl_pw = Some(i); self.open_browser(Slot::PwAdd); }
             Hit::SlotPwDel(i) => {
                 if i < self.pwads.len() { self.pwads.remove(i); }
+                self.xw = None;
                 if self.sel as usize >= self.pwads.len() + 4 { self.sel = (self.pwads.len() + 4).max(0); }
                 self.save_cfg();
                 self.set_status("PWAD REMOVED", true);
@@ -1026,12 +1028,17 @@ impl App {
             Hit::DlRow(i) => { self.res_sel = i; self.download_row(i); }
             Hit::BUp => self.b_up(),
             Hit::BDir(p) => {
+                // a directory row always dives, even in WadFolder mode — which
+                // folder becomes the target is decided by START / the footer button
+                self.browse.as_mut().unwrap().dir = p.clone();
+                self.browse.as_mut().unwrap().sel = 0;
+                self.reload_browser();
+            }
+            Hit::BSelect => {
+                // START (or the footer button): the folder currently open becomes the target
                 if self.browse.as_ref().unwrap().slot == Slot::WadFolder {
-                    self.browse.as_mut().unwrap().sel = 0;
-                    self.select_file(&p, None);
-                } else {
-                    self.browse.as_mut().unwrap().dir = p.clone();
-                    self.reload_browser();
+                    let d = self.browse.as_ref().unwrap().dir.clone();
+                    self.select_file(&d, None);
                 }
             }
             Hit::BFile(p) => self.select_file(&p, None),
@@ -1083,7 +1090,8 @@ impl App {
         let start = match slot {
             Slot::Iwad => self.iwad.as_ref().and_then(|p| p.parent().map(|x| x.to_path_buf())).unwrap_or(self.last_dir.clone()),
             Slot::Client => self.client.as_ref().and_then(|p| p.parent().map(|x| x.to_path_buf())).unwrap_or(self.last_dir.clone()),
-            Slot::WadFolder => self.last_dir.clone(),
+            // open the folder picker inside the current target when it exists
+            Slot::WadFolder => if self.wad_folder.is_dir() { self.wad_folder.clone() } else { self.last_dir.clone() },
             Slot::PwAdd => self.last_dir.clone(),
         };
         let mut b = BrowseState { slot, dir: start, entries: Vec::new(), dirs: Vec::new(), sel: 0, bscroll: 0 };
@@ -1210,15 +1218,29 @@ impl App {
         spawn_download(self.dl.clone(), r.url, alt, dest);
     }
 
+    /// DSDA-DOOM parses its command line back-to-front and keeps only the LAST
+    /// `-file` ("Warning: ignoring duplicate argument"), so every patch file has
+    /// to ride on ONE `-file`: `-file a.wad b.wad c.wad`. Every other engine
+    /// (GZDoom, UZDoom, Woof, PrBoom+) takes one `-file` per patch.
+    fn multi_file_client(exe: &str) -> bool {
+        // match on the exe name only, so a full path or a bare name both work
+        file_name(std::path::Path::new(exe)).to_lowercase().contains("dsda")
+    }
+
     fn launch(&mut self) {
         let c = match &self.client { Some(c) => c.clone(), None => { self.set_status("SELECT A CLIENT EXE", false); return; } };
         let w = match &self.iwad { Some(w) => w.clone(), None => { self.set_status("SELECT AN IWAD", false); return; } };
         let mut cmd = Command::new(&c);
         cmd.arg("-iwad").arg(&w);
         if !self.pwads.is_empty() {
-            // one -file per pwad: DSDA, Woof, GZDoom/UZDoom and PrBoom+ all take repeated -file,
-            // comma-joined lists are port-specific, and pk3 mods flow through the same path
-            for p in &self.pwads { cmd.arg("-file").arg(p); }
+            if Self::multi_file_client(&file_name(&c)) {
+                // DSDA-DOOM: one -file, every patch after it (it drops duplicates)
+                cmd.arg("-file");
+                for p in &self.pwads { cmd.arg(p); }
+            } else {
+                // GZDoom / UZDoom / Woof / PrBoom+: one -file per patch
+                for p in &self.pwads { cmd.arg("-file").arg(p); }
+            }
         }
         if self.complevel != COMP_NONE {
             cmd.arg("-complevel").arg(self.complevel.to_string());
@@ -1249,11 +1271,28 @@ impl App {
                 // sit side by side, so left/right hops between the two. Any other row ignores horizontal
                 // input: tab switching on the main screens is L1/R1 only.
                 let on_pair = self.tab != Tab::Settings && (self.sel == n || self.sel == n + 1);
-                if dx != 0 && on_pair {
+                if dx != 0 && self.tab == Tab::Games {
+                    // RIGHT on a PWAD row parks the selection on that row's X button
+                    // (A then removes it); LEFT steps back off the X
+                    let rows = self.game_rows();
+                    if let Some(Gr { hit: Hit::SlotPw(i), .. }) = rows.get(self.sel) {
+                        if dx > 0 { self.xw = Some(*i); } else { self.xw = None; }
+                    } else if dx != 0 && on_pair {
+                        // not a PWAD row: PLAY (n) <-> QUIT (n+1) on Games, search bar
+                        // (n) <-> SEARCH (n+1) on Download. Both sit in the footer, so a
+                        // single left/right tap hops between the two buttons.
+                        let s = if self.sel == n { n + 1 } else { n };
+                        self.sel = s;
+                        if self.tab == Tab::Download { self.res_sel = s; }
+                    }
+                } else if dx != 0 && on_pair {
                     let s = if self.sel == n { n + 1 } else { n };
                     self.sel = s;
                     if self.tab == Tab::Download { self.res_sel = s; }
-                } else if dy != 0 {
+                }
+                // vertical nav (list rows, complevel dropdown, ring wrap)
+                if dy != 0 {
+                    self.xw = None; // moving between rows drops any X focus
                     if self.tab == Tab::Settings && self.comp_menu {
                         // complevel dropdown: walk the popup list
                         let n = self.comp_items().len();
@@ -1300,7 +1339,11 @@ impl App {
                     }
                 } else if self.tab == Tab::Games {
                     let rows = self.game_rows();
-                    if self.sel > rows.len() { self.quit = true; }
+                    if let Some(i) = self.xw {
+                        // X focused on a PWAD row: A removes that PWAD
+                        self.xw = None;
+                        self.apply_hit(&Hit::SlotPwDel(i));
+                    } else if self.sel > rows.len() { self.quit = true; }
                     else if self.sel == rows.len() { self.launch(); }
                     else if let Some(g) = rows.get(self.sel) { let h = g.hit.clone(); self.apply_hit(&h); }
                 } else {
@@ -1319,7 +1362,11 @@ impl App {
                     (b.entries[idx].clone(), b.dirs[idx])
                 };
                 if isdir {
-                    if b.slot == Slot::WadFolder { self.select_file(&p, None); } else { self.browse.as_mut().unwrap().dir = p; self.reload_browser(); self.browse.as_mut().unwrap().sel = 0; }
+                    // A dives into folders in every mode (WadFolder included); START
+                    // picks the open folder as the target
+                    self.browse.as_mut().unwrap().dir = p;
+                    self.reload_browser();
+                    self.browse.as_mut().unwrap().sel = 0;
                 } else {
                     self.select_file(&p, None);
                 }
@@ -1351,6 +1398,13 @@ impl App {
                 }
             }
         }
+    }
+
+    fn press_start(&mut self) {
+        // START: in the wad-folder browser it picks the open folder as the target
+        let wf = self.screen == Screen::Browse
+            && self.browse.as_ref().map(|b| b.slot == Slot::WadFolder).unwrap_or(false);
+        if wf { self.apply_hit(&Hit::BSelect); }
     }
 
     fn back(&mut self) {
@@ -1538,6 +1592,18 @@ fn main() {
     app.wad_folder = cfg.wad_folder;
     app.last_dir = cfg.last_dir;
     trace!("config ok, iwad={:?}", app.iwad);
+    // screenshot-test hooks: BPDL_DEMO=x focuses a PWAD's X button,
+    // BPDL_DEMO=folder opens the wad-folder browser
+    match std::env::var("BPDL_DEMO").unwrap_or_default().as_str() {
+        "x" => { if app.pwads.is_empty() { app.pwads.push(PathBuf::from("demo_pwad.pk3")); } app.sel = 1; app.xw = Some(0); }
+        "nav" => {
+            // land on PLAY, then hop right onto QUIT so the shot shows that highlight
+            let n = app.game_rows().len();
+            app.sel = n + 1;
+        }
+        "folder" => { app.wad_folder = PathBuf::from("."); app.open_browser(Slot::WadFolder); }
+        _ => {},
+    }
 
     let mut events = sdl.event_pump().expect("events");
     trace!("event pump ok, entering loop");
@@ -1630,7 +1696,7 @@ fn main() {
             app.ctrl_pa[ci * 5 + 3] = ls;
             app.ctrl_pa[ci * 5 + 4] = rs;
         }
-        let _ = start_edge;
+        if start_edge { app.press_start(); }
         if nav != Some(app.nav_dir) {
             app.nav_dir = nav.unwrap_or((0, 0));
             if let Some(n) = nav { app.nav_move(n.0, n.1); }
