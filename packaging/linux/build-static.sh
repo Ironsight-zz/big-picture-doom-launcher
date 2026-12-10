@@ -111,6 +111,14 @@ if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
   echo "==> building SDL2 ($SDL2_REF)"
   [ -d "$SRCDIR/SDL" ] || git clone --depth 1 --branch "$SDL2_REF" \
     https://github.com/libsdl-org/SDL "$SRCDIR/SDL"
+  # zig cc rejects SDL_x11xinput2.h's forward typedef once Xlib.h (included first
+  # by every SDL X11 TU) has already typedef'd the struct: "typedef redefinition
+  # with different types" kills the X11 driver build. Xlib.h always precedes this
+  # header in SDL's own X11 sources, so dropping the forward declaration is safe.
+  SDLXI2="$SRCDIR/SDL/src/video/x11/SDL_x11xinput2.h"
+  if [ -f "$SDLXI2" ] && grep -q "^typedef struct XGenericEventCookie XGenericEventCookie;$" "$SDLXI2"; then
+    sed -i '/^typedef struct XGenericEventCookie XGenericEventCookie;$/d' "$SDLXI2"
+  fi
   # zig cc -target x86_64-linux-musl leaves CMAKE_REQUIRED_* polluted once
   # Wayland is found; CheckPTHREAD's link test then fails and SDL aborts the
   # whole configure ("Threads are needed by many SDL subsystems"). Reset the
@@ -168,7 +176,8 @@ if [ ! -f "$PREFIX/lib/libSDL2_ttf.a" ]; then
     --recurse-submodules https://github.com/libsdl-org/SDL_ttf "$SRCDIR/SDL_ttf"
   cmake -S "$SRCDIR/SDL_ttf" -B "$SRCDIR/SDL_ttf/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DSDL2TTF_VENDORED=ON \
-    -DBUILD_SHARED_LIBS=OFF
+    -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DSDL2TTF_SAMPLES=OFF
   cmake --build "$SRCDIR/SDL_ttf/build" --target install -j"$(nproc)"
 fi
 
