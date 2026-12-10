@@ -1534,7 +1534,25 @@ fn main() {
     }
     let ttf = sdl2::ttf::init().expect("ttf init");
     trace!("ttf init ok");
-    let video = sdl.video().expect("video");
+    let video = match sdl.video() {
+        Ok(v) => v,
+        Err(err) => {
+            // None of the drivers in SDL_VIDEODRIVER could open a display.
+            // Dump the session context so this is diagnosable from the message
+            // alone -- a Wayland session whose Wayland driver couldn't connect
+            // used to panic with nothing pointing at the cause (Bazzite /
+            // Steam Deck handhelds hit this when only one driver compiled).
+            eprintln!("[bpdl] ERROR: no usable video driver: {}", err);
+            eprintln!("[bpdl]   SDL_VIDEODRIVER={:?} (driver list; a user override wins)",
+                std::env::var_os("SDL_VIDEODRIVER"));
+            eprintln!("[bpdl]   WAYLAND_DISPLAY={:?}  DISPLAY={:?}",
+                std::env::var_os("WAYLAND_DISPLAY"), std::env::var_os("DISPLAY"));
+            eprintln!("[bpdl]   XDG_SESSION_TYPE={:?}  XDG_RUNTIME_DIR={:?}",
+                std::env::var_os("XDG_SESSION_TYPE"), std::env::var_os("XDG_RUNTIME_DIR"));
+            eprintln!("[bpdl]   hints: run from desktop mode, or force one: SDL_VIDEODRIVER=x11|wayland");
+            panic!("video: {} not available", err);
+        }
+    };
     let (nw, nh) = desktop_resolution();
     trace!("display 0 native: {}x{}", nw, nh);
     let window = match video

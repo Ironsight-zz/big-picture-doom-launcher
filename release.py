@@ -12,17 +12,21 @@ Steps:
 import sys, os, json, urllib.request, urllib.error, urllib.parse
 
 OWNER, REPO = "Ironsight-zz", "big-picture-doom-launcher"
-TAG, NAME = "v0.1.2", "v0.1.2 - Big Picture Doom Launcher"
+TAG, NAME = "v0.1.3", "v0.1.3 - Big Picture Doom Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 ASSETS = [
     "bpdl.flatpak",
     "bpdl-linux-x86_64.tar.gz",
     "bpdl-x86_64.AppImage",
-    "bpdl_0.1.2_amd64.deb",
+    "bpdl_0.1.3_amd64.deb",
     "bpdl-win64.zip",
 ]
-BODY = """**New in 0.1.2**
+BODY = """**New in 0.1.3**
+- **fix: the Linux builds now compile both video drivers** - the static cross-build only baked in Wayland (zig cc hid libX11 from CMake's find_library, so CheckX11 silently skipped it), meaning an X11 session -- or any session where Wayland couldn't connect -- died with `video: "wayland,x11 not available"`. X11/XWayland is now in next to Wayland as a fallback, and the build verifies both drivers landed in the binary
+- a video-driver failure now prints the session context (`SDL_VIDEODRIVER`, `WAYLAND_DISPLAY`, `DISPLAY`, `XDG_SESSION_TYPE`, `XDG_RUNTIME_DIR`) instead of a bare panic
+
+**New in 0.1.2**
 - controller: **right** on a PWAD row parks the selection on that row's **X** button (white highlight), **A** removes the PWAD; left / up / down step back off it
 - wad-folder browser dives into subfolders: **A** (X/A on a controller) enters a folder, **START** picks the open folder as the wad download target
 - wad-folder browser footer now lists the controls, plus a **SELECT FOLDER** button for mouse/touch
@@ -42,7 +46,7 @@ Dark theme.
 | `bpdl.flatpak` | Linux (any) | `flatpak --user install -y bpdl.flatpak` then `flatpak run io.github.ironsightzz.bpdl` |
 | `bpdl-linux-x86_64.tar.gz` | Linux x86_64 | untar, run `bpdl` - fully static musl build, no system deps |
 | `bpdl-x86_64.AppImage` | Linux x86_64 | `chmod +x && ./bpdl-x86_64.AppImage` (needs FUSE or `--appimage-extract`) |
-| `bpdl_0.1.2_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.2_amd64.deb` |
+| `bpdl_0.1.3_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.3_amd64.deb` |
 | `bpdl-win64.zip` | Windows x64 | unzip, run `bpdl.exe` (SDL2 DLLs bundled) |
 """
 

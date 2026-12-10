@@ -7,9 +7,12 @@
 #   * SDL2 is built static from source. SDL_X11_SHARED / SDL_WAYLAND_SHARED
 #     (both default ON) make SDL2 dlopen the X11 and Wayland stacks at runtime,
 #     so the binary needs no X11/Wayland libs at build time -- only headers.
-#     Wayland headers (libwayland-dev) enable the native Wayland driver; without
-#     them SDL falls back to X11 (XWayland on Wayland desktops) or the dummy
-#     driver. The Steam Deck ships all of those system libs.
+#     Wayland headers (libwayland-dev) enable the native Wayland driver; X11
+#     headers (libx11-dev) enable the X11 driver -- the fallback for X11 sessions
+#     and XWayland on Wayland desktops. CheckX11() gets its lib paths from the
+#     multiarch hint block in section 1 because find_library() is blind to them
+#     under zig cc, and a post-build grep verifies both dlopen names really
+#     landed in the binary. Steam Deck / Bazzite ship all those system libs.
 #   * SDL2_ttf is built with SDL2TTF_VENDORED=ON, which compiles freetype and
 #     harfbuzz as static libraries too (fallback builds below if not installed).
 #   * Rust builds via the static-link + use-pkgconfig features; the script
@@ -117,11 +120,34 @@ if [ ! -f "$PREFIX/lib/libSDL2.a" ]; then
     sed -i '/^macro(CheckPTHREAD)$/a cmake_push_check_state(RESET) # CHECKSTATE-FOR-PTHREAD' "$SDLCHK"
     sed -i '/CHECKSTATE-FOR-PTHREAD/,/endmacro()/{ s/^endmacro()$/cmake_pop_check_state()\n&/ }' "$SDLCHK"
   fi
+  # CheckX11() finds its libraries with plain find_library(), which is blind to
+  # the Debian multiarch dir (/usr/lib/x86_64-linux-gnu) when cross-compiling
+  # with zig cc -- CMAKE_LIBRARY_ARCHITECTURE is never detected from zig's
+  # implicit dirs, libX11.so counts as "missing", and CheckX11() silently skips
+  # the whole X11 video driver. (Wayland survived because pkg_check_modules
+  # hands over the dirs explicitly.) The binary then only had Wayland and died
+  # on an X11 session with: video: "wayland,x11 not available". Feed each X11
+  # lib's absolute path into the cache vars CheckX11() reads; find_library()
+  # honors an already-set cache entry.
+  x11so() { # libX11.so -> absolute path if present
+    local d
+    for d in /usr/lib /usr/lib64 /usr/lib/x86_64-linux-gnu /usr/lib/aarch64-linux-gnu; do
+      [ -e "$d/$1" ] && { echo "$d/$1"; return 0; }
+    done
+    return 1
+  }
+  X11FLAGS=""
+  for pair in "X11:X11" "Xext:XEXT" "Xcursor:XCURSOR" "Xi:XI" "Xfixes:XFIXES" \
+              "Xrandr:XRANDR" "Xrender:XRENDER" "Xss:XSS"; do
+    p="$(x11so "lib${pair%%:*}.so" || true)"
+    if [ -n "$p" ]; then X11FLAGS="$X11FLAGS -D${pair##*:}_LIB=${p}"; fi
+  done
+  echo "==> X11 cache hints:${X11FLAGS:- (none found - X11 driver may be skipped)}"
   cmake -S "$SRCDIR/SDL" -B "$SRCDIR/SDL/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$PREFIX" \
     -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_X11=ON -DSDL_X11_SHARED=ON \
     -DSDL_WAYLAND=ON -DSDL_WAYLAND_SHARED=ON \
-    -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
+    -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF ${X11FLAGS}
   cmake --build "$SRCDIR/SDL/build" --target install -j"$(nproc)"
 fi
 if [ ! -f "$PREFIX/lib/pkgconfig/sdl2.pc" ]; then
@@ -206,6 +232,19 @@ PKG_CONFIG_PATH="$PCDIR${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" \
 
 EXE="target/$TARGET/release/bpdl"
 [ -f "$EXE" ] || { echo "ERROR: $EXE missing" >&2; exit 1; }
+
+# ---- verify both video drivers really landed in the binary -----------------------
+# The dlopen names ("libX11.so.6", "libwayland-client.so.0") are string literals
+# that only exist when those drivers were compiled in. Without this check a
+# silently skipped driver ships and the user gets "video: not available" on their
+# machine with nothing pointing at the cause.
+for need in "libX11.so.6" "libwayland-client.so.0"; do
+  if ! grep -a -q -- "$need" "$EXE"; then
+    echo "ERROR: $EXE has no '$need' string - an SDL video driver didn't compile" >&2
+    exit 1
+  fi
+done
+echo "==> driver check ok: X11 + Wayland dlopen names present in binary"
 
 [ -n "$CARGO_BAK" ] && mv "$ROOT/.cargo/config.toml.linux-static.bak" "$ROOT/.cargo/config.toml"
 
