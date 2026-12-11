@@ -10,8 +10,12 @@ BIN="${1:-target/x86_64-unknown-linux-musl/release/bpdl}"
 [ -f "$BIN" ] || { echo "missing binary: $BIN - build it first or pass the path"; exit 1; }
 if ! command -v flatpak-builder >/dev/null 2>&1; then
   echo "installing flatpak + flatpak-builder..."
-  sudo apt-get update -qq
-  sudo apt-get install -y flatpak flatpak-builder
+  if command -v apt-get >/dev/null 2>&1; then
+    sudo apt-get update -qq
+    sudo apt-get install -y flatpak flatpak-builder
+  else
+    sudo dnf install -y flatpak flatpak-builder
+  fi
 fi
 STAGE="dist/flatpak-stage"
 rm -rf "$STAGE"; mkdir -p "$STAGE/packaging/icon"

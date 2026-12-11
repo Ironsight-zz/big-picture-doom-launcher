@@ -18,8 +18,12 @@ if [ -z "$BIN" ]; then
   command -v cargo >/dev/null 2>&1 || { echo "rustup/cargo not found - install rust first"; exit 1; }
   if ! pkg-config --exists sdl2 2>/dev/null || ! pkg-config --exists SDL2_ttf 2>/dev/null; then
     echo "installing SDL2 dev packages (needs sudo)..."
-    sudo apt-get update -qq
-    sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev
+    if command -v apt-get >/dev/null 2>&1; then
+      sudo apt-get update -qq
+      sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev
+    else
+      sudo dnf install -y SDL2-devel SDL2_ttf-devel
+    fi
   fi
   cargo build --release
   BIN="target/release/bpdl"

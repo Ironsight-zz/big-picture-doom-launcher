@@ -52,8 +52,20 @@ if command -v apt-get >/dev/null 2>&1; then
     libx11-dev libxext-dev libxi-dev libxrandr-dev libxss-dev \
     libxcursor-dev libxfixes-dev libfreetype-dev libharfbuzz-dev \
     libwayland-dev libxkbcommon-dev libegl-dev >/dev/null
+elif command -v dnf >/dev/null 2>&1; then
+  need=()
+  command -v cmake >/dev/null || need+=(cmake)
+  command -v dpkg-deb >/dev/null || need+=(dpkg)
+  command -v flatpak-builder >/dev/null || need+=(flatpak-builder)
+  command -v pkg-config >/dev/null || need+=(pkgconf-pkg-config)
+  command -v gcc >/dev/null || need+=(gcc gcc-c++ make)
+  command -v wget >/dev/null || need+=(wget)
+  if [ ${#need[@]} -gt 0 ]; then
+    echo "==> installing missing build deps (dnf): ${need[*]}"
+    $SUDO dnf install -y "${need[@]}" >/dev/null
+  fi
 else
-  echo "==> apt-get not found; assuming build deps are installed"
+  echo "==> no known package manager; assuming build deps are installed"
 fi
 
 if ! rustup target list --installed 2>/dev/null | grep -q "^${TARGET}$"; then
