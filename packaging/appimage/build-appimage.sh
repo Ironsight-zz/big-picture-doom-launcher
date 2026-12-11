@@ -4,11 +4,17 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 # Optional argument: path to a prebuilt binary (skips cargo build and the SDL2 dev
-# packages). CI builds the static musl binary first and reuses it here.
+# packages). CI builds the static musl binary first and reuses it here. With no
+# argument the static musl build is used when it exists -- that is what ships;
+# target/release is the fallback, and only if neither exists is one built.
 PREBUILT="${1:-}"
-if [ -n "$PREBUILT" ]; then
-  echo "==> using prebuilt binary: $PREBUILT"
-else
+BIN="$PREBUILT"
+if [ -z "$BIN" ]; then
+  for cand in target/x86_64-unknown-linux-musl/release/bpdl target/release/bpdl; do
+    [ -f "$cand" ] && { BIN="$cand"; break; }
+  done
+fi
+if [ -z "$BIN" ]; then
   command -v cargo >/dev/null 2>&1 || { echo "rustup/cargo not found - install rust first"; exit 1; }
   if ! pkg-config --exists sdl2 2>/dev/null || ! pkg-config --exists SDL2_ttf 2>/dev/null; then
     echo "installing SDL2 dev packages (needs sudo)..."
@@ -16,18 +22,25 @@ else
     sudo apt-get install -y libsdl2-dev libsdl2-ttf-dev
   fi
   cargo build --release
+  BIN="target/release/bpdl"
 fi
+echo "==> binary: $BIN"
 APPDIR="$ROOT/dist/AppDir"
 rm -rf "$APPDIR"; mkdir -p "$APPDIR/bin" "$APPDIR/lib"
-cp "${PREBUILT:-target/release/bpdl}" "$APPDIR/bin/"
+cp "$BIN" "$APPDIR/bin/"
 cp font.ttf "$APPDIR/bin/"
 cp packaging/bpdl.desktop "$APPDIR/bpdl.desktop"
 cp packaging/icon/bpdl.png "$APPDIR/bpdl.png"
-# bundle every non-glibc runtime lib the binary needs
-{ ldd "${PREBUILT:-target/release/bpdl}" 2>/dev/null || true; } | sed -n 's/.*=> \([^ ]*\).*/\1/p' | while read -r f; do
+# Bundle every resolved runtime lib except the glibc core (libc/libm/pthread/...
+# must match the host loader). The old name whitelist silently skipped anything
+# not listed -- a native build shipped a libbz2.so.1.0 dependency no host was
+# guaranteed to have, and a machine without it died at exec. ldd on the static
+# musl build lists nothing, so a static-binary image bundles no libs at all.
+{ ldd "$BIN" 2>/dev/null || true; } | sed -n 's/.*=> \([^ ]*\).*/\1/p' | while read -r f; do
   case "$(basename "$f")" in
-    libSDL2*.so*|libfreetype*.so*|libpng*.so*|libz*.so*|libstdc++*.so*|libgcc*.so*) cp -L "$f" "$APPDIR/lib/" ;;
+    ld-*|libc.so*|libm.so*|libpthread.so*|libdl.so*|librt.so*|libutil.so*|libresolv.so*|libanl.so*|libnsl.so*|libBrokenLocale.so*) continue ;;
   esac
+  cp -L "$f" "$APPDIR/lib/"
 done
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash
