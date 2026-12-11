@@ -20,3 +20,12 @@ $Zip = Join-Path $Root "dist\bpdl-win64.zip"
 if (Test-Path $Zip) { Remove-Item $Zip -Force }
 Compress-Archive -Path $D -DestinationPath $Zip
 "ZIP: $Zip ({0:N1} MB)" -f ((Get-Item $Zip).Length / 1MB)
+
+# Builds the Windows x64 MSI installer (WiX toolset in tools/).
+Push-Location $Root
+& (Join-Path $Root "tools\candle.exe") -o "dist\bpdl-win64.wixobj" "packaging\windows\msi\bpdl.wxs"
+if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+& (Join-Path $Root "tools\light.exe") -o "dist\bpdl-win64.msi" "dist\bpdl-win64.wixobj"
+if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
+Pop-Location
+"MSI: dist\bpdl-win64.msi ({0:N1} MB)" -f ((Get-Item (Join-Path $Root "dist\bpdl-win64.msi")).Length / 1MB)
