@@ -1685,6 +1685,7 @@ fn main() {
     let mut events = sdl.event_pump().expect("events");
     trace!("event pump ok, entering loop");
     let mut shot_done = shot.is_none();
+    let mut shot_frames = 0u32;
     loop {
         let mut evs: Vec<Event> = Vec::new();
         while let Some(e) = events.poll_event() { evs.push(e); }
@@ -1784,27 +1785,35 @@ fn main() {
         if r1_edge { app.tab_cycle(1); }
 
         app.draw(&mut canvas);
+        shot_frames += 1;
         if app.quit { break; }
+        // Wayland/GL buffer flips are async: the renderer readback can land on
+        // a buffer that was never drawn into (all zeros). Retry over several
+        // frames until the shot has real content; give up after ~5s and keep
+        // whatever we got.
         if !shot_done {
-            shot_done = true;
-            if let Some(out) = &shot { save_shot(raw_win, out); }
-            if shot_exit { break; }
+            if let Some(out) = &shot {
+                if save_shot(raw_win, out) || shot_frames > 600 {
+                    shot_done = true;
+                    if shot_exit { break; }
+                }
+            }
         }
         let _ = std::thread::sleep(std::time::Duration::from_millis(8));
     }
 }
 
-fn save_shot(raw: *mut sdl2::sys::SDL_Window, out: &str) {
+fn save_shot(raw: *mut sdl2::sys::SDL_Window, out: &str) -> bool {
     unsafe {
         let ren = sdl2::sys::SDL_GetRenderer(raw);
-        if ren.is_null() { return; }
+        if ren.is_null() { return false; }
         let mut ow = 0i32; let mut oh = 0i32;
-        if sdl2::sys::SDL_GetRendererOutputSize(ren, &mut ow, &mut oh) != 0 { return; }
+        if sdl2::sys::SDL_GetRendererOutputSize(ren, &mut ow, &mut oh) != 0 { return false; }
         let w = ow as usize; let h = oh as usize;
-        if w == 0 || h == 0 { return; }
+        if w == 0 || h == 0 { return false; }
         let mut buf: Vec<u8> = vec![0u8; w * h * 4];
         let rc = sdl2::sys::SDL_RenderReadPixels(ren, std::ptr::null(), 372645892u32 /* ARGB8888 */, buf.as_mut_ptr() as *mut std::ffi::c_void, (w * 4) as i32);
-        if rc != 0 { return; }
+        if rc != 0 { return false; }
         let mut data: Vec<u8> = Vec::with_capacity(w * h * 3 + 64);
         let mut yy = h as isize - 1;
         while yy >= 0 {
@@ -1834,6 +1843,8 @@ fn save_shot(raw: *mut sdl2::sys::SDL_Window, out: &str) {
         bmp.extend_from_slice(&0u32.to_le_bytes());
         bmp.extend_from_slice(&data);
         let _ = std::fs::write(out, bmp);
+        // True only when the readback captured real (non-zero) pixels.
+        !data.iter().all(|&b| b == 0)
     }
 }
 
