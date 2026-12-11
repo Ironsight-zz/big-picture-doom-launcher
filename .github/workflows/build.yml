@@ -8,6 +8,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch the WiX toolset (for the MSI build)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path tools/candle.exe)) {
+            New-Item -ItemType Directory -Force tools | Out-Null
+            Invoke-WebRequest https://github.com/wixtoolset/wix3/releases/download/wix3112rtm/wix311-binaries.zip -OutFile tools/wix311.zip
+            Expand-Archive tools/wix311.zip -DestinationPath tools -Force
+            Remove-Item tools/wix311.zip
+          }
       - name: Build portable zip
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/build-windows.ps1
