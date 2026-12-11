@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Big Picture Doom Launcher" Language="1033" Version="0.1.4"
+           Manufacturer="Ironsight-zz" UpgradeCode="B7D2C9F4-5A31-4E6B-9C08-D01A4D7E2F31">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"
+             Description="Fullscreen DOOM launcher in Rust + SDL2 with an idgames wad browser" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Big Picture Doom Launcher is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="AppIcon" SourceFile="packaging\icon\bpdl.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPCOMMENTS" Value="Fullscreen DOOM launcher in Rust + SDL2 (controller/touch friendly, idgames wad browser)." />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Ironsight-zz/big-picture-doom-launcher" />
+    <Feature Id="Main" Title="Big Picture Doom Launcher" Level="1"
+             Description="Launcher, SDL2 runtime, font and README">
+      <ComponentRef Id="Shortcut" Primary="yes" />
+      <ComponentRef Id="AppFiles" />
+    </Feature>
+  </Product>
+  <Fragment>
+  <Directory Id="TARGETDIR" Name="SourceDir">
+    <Directory Id="ProgramFiles64Folder">
+      <Directory Id="PFS" Name="Big Picture Doom Launcher" />
+    </Directory>
+    <Directory Id="ProgramMenuFolder">
+      <Directory Id="ProgramMenuDir" Name="Big Picture Doom Launcher" />
+    </Directory>
+  </Directory>
+  <DirectoryRef Id="ProgramMenuDir">
+    <Component Id="Shortcut" Guid="1F4C0E72-6B0A-4C3E-9D1B-3C2F0A77E451">
+      <RemoveFolder Id="RemoveProgramMenuDir" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\Ironsight-zz\BigPictureDoomLauncher"
+                     Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuDir"
+                Name="Big Picture Doom Launcher" Icon="AppIcon"
+                Target="[PFS]bpdl.exe" />
+    </Component>
+  </DirectoryRef>
+  <DirectoryRef Id="PFS">
+    <Component Id="AppFiles" Guid="9C1E4A77-2F0B-4E3D-8A64-0D5B11C2E810">
+      <File Id="FExe" Source="dist\bpdl-win64\bpdl.exe" Name="bpdl.exe" />
+      <File Id="FSdl2" Source="dist\bpdl-win64\SDL2.dll" Name="SDL2.dll" />
+      <File Id="FSdl2ttf" Source="dist\bpdl-win64\SDL2_ttf.dll" Name="SDL2_ttf.dll" />
+      <File Id="FFont" Source="dist\bpdl-win64\font.ttf" Name="font.ttf" />
+      <File Id="FReadme" Source="dist\bpdl-win64\README.txt" Name="README.txt" />
+    </Component>
+  </DirectoryRef>
+  </Fragment>
+</Wix>
