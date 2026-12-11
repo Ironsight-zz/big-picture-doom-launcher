@@ -1543,7 +1543,13 @@ fn main() {
             // alone -- a Wayland session whose Wayland driver couldn't connect
             // used to panic with nothing pointing at the cause (Bazzite /
             // Steam Deck handhelds hit this when only one driver compiled).
+            let sdl_err = unsafe {
+                let p = sdl2::sys::SDL_GetError();
+                if p.is_null() { String::new() }
+                else { std::ffi::CStr::from_ptr(p as *const _).to_string_lossy().into_owned() }
+            };
             eprintln!("[bpdl] ERROR: no usable video driver: {}", err);
+            eprintln!("[bpdl]   SDL_GetError: {}", sdl_err);
             eprintln!("[bpdl]   SDL_VIDEODRIVER={:?} (driver list; a user override wins)",
                 std::env::var_os("SDL_VIDEODRIVER"));
             eprintln!("[bpdl]   WAYLAND_DISPLAY={:?}  DISPLAY={:?}",

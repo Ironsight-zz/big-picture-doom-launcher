@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" Name="Big Picture Doom Launcher" Language="1033" Version="0.1.4"
+  <Product Id="*" Name="Big Picture Doom Launcher" Language="1033" Version="0.1.5"
            Manufacturer="Ironsight-zz" UpgradeCode="B7D2C9F4-5A31-4E6B-9C08-D01A4D7E2F31">
     <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"
              Description="Fullscreen DOOM launcher in Rust + SDL2 with an idgames wad browser" />
