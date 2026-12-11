@@ -11,6 +11,7 @@ use sdl2::rect::Rect;
 use sdl2::render::Canvas;
 use sdl2::video::Window;
 use sdl2::ttf::Font;
+use sdl2::rwops::RWops;
 
 use std::collections::HashMap;
 use std::fs;
@@ -23,6 +24,8 @@ use std::sync::Arc;
 
 const W: i32 = 800;
 const H: i32 = 600;
+static EMBEDDED_FONT: &[u8] = include_bytes!("../font.ttf");
+
 const ROW_H: i32 = 52;
 
 const C_BG: Color = Color { r: 0x12, g: 0x12, b: 0x1b, a: 255 };
@@ -334,14 +337,43 @@ struct Config {
 }
 
 impl Config {
+    fn default_wad_folder() -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            PathBuf::from(r"C:\games\doom\wads")
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            std::env::var_os("XDG_DATA_HOME")
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("doom")
+                .join("wads")
+        }
+    }
+
+    fn default_last_dir() -> PathBuf {
+        #[cfg(target_os = "windows")]
+        {
+            PathBuf::from("C:\\")
+        }
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            Config::default_wad_folder()
+        }
+    }
+
     fn load() -> Self {
         let mut def = Config {
             iwad: None,
             client: None,
-            wad_folder: PathBuf::from("C:\\games\\doom\\wads"),
+            wad_folder: Config::default_wad_folder(),
             pwads: Vec::new(),
             last_tab: 0,
-            last_dir: PathBuf::from("C:\\"),
+            last_dir: Config::default_last_dir(),
             complevel: COMP_NONE,
             args: String::new(),
         };
@@ -1580,47 +1612,33 @@ fn main() {
     let mut canvas = window.into_canvas().build().expect("canvas");
 
     let mut fonts: Vec<Font<'static, 'static>> = Vec::new();
-    let mut candidates: Vec<PathBuf> = vec![exe_dir.join("font.ttf")];
-    candidates.push(PathBuf::from(r"C:\Windows\Fonts\segoeui.ttf"));
-    candidates.push(PathBuf::from(r"C:\Windows\Fonts\arial.ttf"));
-    candidates.push(PathBuf::from(r"C:\Windows\Fonts\verdana.ttf"));
-    candidates.push(PathBuf::from(r"C:\Windows\Fonts\bahnschrift.ttf"));
-    candidates.push(PathBuf::from(r"C:\Windows\Fonts\calibri.ttf"));
-    candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/segoeui.ttf"));
-    candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/arial.ttf"));
-    candidates.push(PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
-    candidates.push(PathBuf::from("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"));
-    candidates.push(PathBuf::from("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf"));
-    let mut font: Option<Font> = None;
-    for c in &candidates {
-        if c.is_file() {
-            for sz in [26u16, 22, 18, 15] {
-                if let Ok(f) = ttf.load_font(c, sz) { let g: Font<'static, 'static> = unsafe { std::mem::transmute(f) }; fonts.push(g); }
-            }
-            if !fonts.is_empty() { font = ttf.load_font(c, 26).ok(); }
-            break;
+    for sz in [26u16, 22, 18, 15] {
+        match RWops::from_bytes(EMBEDDED_FONT).and_then(|rw| ttf.load_font_from_rwops(rw, sz)) {
+            Ok(f) => { let g: Font<'static, 'static> = unsafe { std::mem::transmute(f) }; fonts.push(g); }
+            Err(e) => { trace!("embedded font load failed size {}: {}", sz, e); }
         }
     }
     if fonts.is_empty() {
-        let mut stack: Vec<PathBuf> = vec![PathBuf::from("/usr/share/fonts")];
-        while let Some(dir) = stack.pop() {
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                for e in entries.flatten() {
-                    let p = e.path();
-                    if p.is_dir() {
-                        stack.push(p);
-                    } else if p.extension().and_then(|x| x.to_str()) == Some("ttf") {
-                        if let Ok(f) = ttf.load_font(&p, 26) {
-                            let g: Font<'static, 'static> = unsafe { std::mem::transmute(f) };
-                            fonts.push(g);
-                        }
-                    }
+        let mut candidates: Vec<PathBuf> = vec![exe_dir.join("font.ttf")];
+        candidates.push(PathBuf::from(r"C:\Windows\Fonts\segoeui.ttf"));
+        candidates.push(PathBuf::from(r"C:\Windows\Fonts\arial.ttf"));
+        candidates.push(PathBuf::from(r"C:\Windows\Fonts\verdana.ttf"));
+        candidates.push(PathBuf::from(r"C:\Windows\Fonts\bahnschrift.ttf"));
+        candidates.push(PathBuf::from(r"C:\Windows\Fonts\calibri.ttf"));
+        candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/segoeui.ttf"));
+        candidates.push(PathBuf::from("/mnt/c/Windows/Fonts/arial.ttf"));
+        candidates.push(PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
+        candidates.push(PathBuf::from("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"));
+        candidates.push(PathBuf::from("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf"));
+        for c in &candidates {
+            if c.is_file() {
+                for sz in [26u16, 22, 18, 15] {
+                    if let Ok(f) = ttf.load_font(c, sz) { let g: Font<'static, 'static> = unsafe { std::mem::transmute(f) }; fonts.push(g); }
                 }
+                if !fonts.is_empty() { break; }
             }
-            if !fonts.is_empty() { break; }
         }
     }
-    let _ = font;
     trace!("fonts: {} loaded", fonts.len());
 
     let mut ctrls: Vec<GameController> = Vec::new();
@@ -1652,6 +1670,16 @@ fn main() {
         }
         "folder" => { app.wad_folder = PathBuf::from("."); app.open_browser(Slot::WadFolder); }
         _ => {},
+    }
+    // BPDL_SHOT: where --shot saves its BMP when given no path (and lets the
+    // launcher quit right after, so a scripted run needs no click on QUIT).
+    let mut shot: Option<String> = shot;
+    let mut shot_exit = false;
+    if shot.is_none() {
+        if let Some(p) = std::env::var_os("BPDL_SHOT") {
+            shot = Some(p.to_string_lossy().into_owned());
+            shot_exit = true;
+        }
     }
 
     let mut events = sdl.event_pump().expect("events");
@@ -1760,6 +1788,7 @@ fn main() {
         if !shot_done {
             shot_done = true;
             if let Some(out) = &shot { save_shot(raw_win, out); }
+            if shot_exit { break; }
         }
         let _ = std::thread::sleep(std::time::Duration::from_millis(8));
     }

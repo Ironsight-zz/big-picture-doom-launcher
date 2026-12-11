@@ -26,6 +26,9 @@ ASSETS = [
 BODY = """**New in 0.1.5**\n- **session-aware video driver** - the launcher now picks the SDL video driver from the detected session: a Wayland session starts with native Wayland, an X11 session starts with X11, the other stays a fallback, so each desktop gets its native driver instead of a guessed one
 - **rich video diagnostics** - when no video driver comes up, the session context (`SDL_VIDEODRIVER`, `WAYLAND_DISPLAY`, `DISPLAY`, `XDG_SESSION_TYPE`, `XDG_RUNTIME_DIR`) is printed, and a `dummy` driver pick is warned about
 - a manually set `SDL_VIDEODRIVER` still overrides everything
+- **font embedded in the binary** - the DooM font now ships inside the executable, so the launcher renders correctly wherever it is copied or run from (AppImage, .deb, flatpak, portable zip); a bundled `font.ttf` stays for backwards compatibility
+- **OS-aware default paths** - the default WAD folder on Linux is now `~/.local/share/doom/wads` (XDG-aware, `XDG_DATA_HOME` honored) instead of the Windows-only `C:/games/doom/wads`; Windows is unchanged
+- **BPDL_SHOT** - `--shot` with no path reads the `BPDL_SHOT` env var, and the launcher quits right after saving the screenshot, so scripted screenshot runs need no click on QUIT
 
 **New in 0.1.4**
 - **fix: the static Linux build compiles again** - SDL's bundled XInput2 header forward-declared `XGenericEventCookie` next to Xlib.h's typedef, which clashed under the musl toolchain and killed the Linux workflow at the SDL2 compile step (`build-static` drops the forward typedef; SDL2_ttf now builds with `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` and samples off)
