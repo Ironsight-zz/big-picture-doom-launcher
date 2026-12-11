@@ -13,8 +13,10 @@ jobs:
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/windows/build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: bpdl-win64-portable
-          path: dist/bpdl-win64.zip
+          name: bpdl-win64
+          path: |
+            dist/bpdl-win64.zip
+            dist/bpdl-win64.msi
   appimage:
     runs-on: ubuntu-latest
     steps:
