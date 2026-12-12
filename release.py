@@ -12,18 +12,23 @@ Steps:
 import sys, os, json, urllib.request, urllib.error, urllib.parse
 
 OWNER, REPO = "Ironsight-zz", "big-picture-doom-launcher"
-TAG, NAME = "v0.1.6", "v0.1.6 - Big Picture Doom Launcher"
+TAG, NAME = "v0.1.7", "v0.1.7 - Big Picture Doom Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
 ASSETS = [
     "bpdl.flatpak",
     "bpdl-linux-x86_64.tar.gz",
     "bpdl-x86_64.AppImage",
-    "bpdl_0.1.6_amd64.deb",
+    "bpdl_0.1.7_amd64.deb",
     "bpdl-win64.zip",
     "bpdl-win64.msi",
 ]
-BODY = """**New in 0.1.6**
+BODY = """**New in 0.1.7**
+- **fix: the Linux client browser lists every file** - setting the client only offered `.exe` files, hiding real Linux clients (extensionless ELF binaries, `.AppImage` files); the picker now lists all files on Linux, Windows keeps the `.exe` filter
+- the empty extension-filter case now lists everything instead of nothing (latent bug found in the same code path)
+- `BPDL_DEMO=client` scripted-screenshot hook added so the browser fix is regression-testable
+
+**New in 0.1.6**
 - **fix: the Linux packages open a window again** - the 0.1.5 Linux artifacts were static musl builds, and a static executable has no runtime dynamic loader, so SDL2 could never dlopen its X11/Wayland stack: they died at startup with `video: wayland,x11 not available` on every Linux system. All four Linux packages are now dynamic glibc builds - the AppImage bundles the SDL2 libraries, the Flatpak carries SDL2 + SDL2_ttf as modules, the .deb declares its dependencies, the tar.gz links the system SDL2
 - the dynamic binary needs glibc >= 2.34 (Ubuntu 22.04+, Debian 12+, Fedora 35+, the Steam Deck included) - the static build's zero-dependency promise could not display anything, so this is the honest trade
 - every asset is now built from current main - the 0.1.5 binaries missed the Wayland screenshot readback retry fix
