@@ -1,5 +1,14 @@
 name: build-linux
 
+# Builds the Linux packages as a fallback. Per project policy the Fedora box
+# (Thunderstruck) builds and publishes the Linux artifacts; this workflow only
+# runs on manual dispatch (or a v* tag) so it never competes with that.
+# It builds the DYNAMIC glibc binary - the same one the Fedora box ships. A
+# static musl build is deliberately never produced here: a static executable
+# has no runtime dynamic loader, so SDL2 can never dlopen its X11/Wayland
+# stack and the launcher dies at startup with "video: wayland,x11 not
+# available". (That broken static path is what this workflow used to ship.)
+
 on:
   workflow_dispatch:
   push:
@@ -11,16 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-musl
-      - name: Build static Linux release (tar.gz)
-        run: bash packaging/linux/build-static.sh
-      - name: Build AppImage (reusing the static binary)
-        run: bash packaging/appimage/build-appimage.sh target/x86_64-unknown-linux-musl/release/bpdl
-      - name: Build .deb package
-        run: bash packaging/linux/build-deb.sh target/x86_64-unknown-linux-musl/release/bpdl
+      - name: Build dynamic Linux packages (tar.gz, AppImage, .deb)
+        run: |
+          bash packaging/linux/build-packages.sh
+          bash packaging/appimage/build-appimage.sh target/release/bpdl
+          bash packaging/linux/build-deb.sh target/release/bpdl
       - name: Build Flatpak bundle
-        run: bash packaging/flatpak/build-flatpak.sh target/x86_64-unknown-linux-musl/release/bpdl
+        run: bash packaging/flatpak/build-flatpak.sh target/release/bpdl
       - name: Show results
         run: ls -la dist/
       - uses: actions/upload-artifact@v4

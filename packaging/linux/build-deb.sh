@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Builds a .deb package from a prebuilt static bpdl binary.
-# Usage: build-deb.sh [binary]   (default target/x86_64-unknown-linux-musl/release/bpdl)
+# Builds a .deb package from a prebuilt dynamic bpdl binary.
+# Usage: build-deb.sh [binary]   (default target/release/bpdl)
 # Produces dist/bpdl_<version>_amd64.deb
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
-BIN="${1:-target/x86_64-unknown-linux-musl/release/bpdl}"
+BIN="${1:-target/release/bpdl}"
 [ -f "$BIN" ] || { echo "missing binary: $BIN - build it first or pass the path"; exit 1; }
 VERSION="$(sed -n 's/^version = \"\(.*\)\"/\1/p' Cargo.toml | head -1)"
 [ -n "$VERSION" ] || VERSION="0.0.0"
@@ -27,10 +27,12 @@ Maintainer: Ironsight-zz <ironsight-zz@users.noreply.github.com>
 Installed-Size: $SIZE
 Section: games
 Priority: optional
+Depends: libc6, libgcc-s1 | libgcc1, libsdl2-2.0-0, libsdl2-ttf-2.0-0, libbz2-1.0, liblzma5
 Homepage: https://github.com/Ironsight-zz/big-picture-doom-launcher
 Description: Big Picture Doom Launcher
  Steam-like launcher for classic DOOM WADs, mods and ports.
- Statically linked musl binary - no runtime library dependencies.
+ Dynamic glibc binary linked against the system SDL2; its libraries
+ are pulled in as package dependencies.
 EOF
 command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb not found - install dpkg-dev"; exit 1; }
 dpkg-deb --build "$PKG" "$OUT" 2>/dev/null || dpkg-deb --build "$PKG"

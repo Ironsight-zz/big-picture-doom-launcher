@@ -4,15 +4,15 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 # Optional argument: path to a prebuilt binary (skips cargo build and the SDL2 dev
-# packages). CI builds the static musl binary first and reuses it here. With no
-# argument the static musl build is used when it exists -- that is what ships;
-# target/release is the fallback, and only if neither exists is one built.
+# packages). With no argument the dynamic glibc build (target/release) is used when
+# it exists -- that is what ships. A static musl binary is deliberately not an
+# option: a static executable has no runtime dynamic loader, so SDL2 can never
+# dlopen its X11/Wayland stack and the launcher dies at startup with
+# "video: wayland,x11 not available". Only if target/release is missing is one built.
 PREBUILT="${1:-}"
 BIN="$PREBUILT"
 if [ -z "$BIN" ]; then
-  for cand in target/x86_64-unknown-linux-musl/release/bpdl target/release/bpdl; do
-    [ -f "$cand" ] && { BIN="$cand"; break; }
-  done
+  [ -f target/release/bpdl ] && BIN="target/release/bpdl"
 fi
 if [ -z "$BIN" ]; then
   command -v cargo >/dev/null 2>&1 || { echo "rustup/cargo not found - install rust first"; exit 1; }

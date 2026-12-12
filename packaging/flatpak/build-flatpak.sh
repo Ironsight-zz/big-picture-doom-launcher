@@ -2,11 +2,11 @@
 # Builds dist/bpdl.flatpak: stages the prebuilt binary into dist/flatpak-stage,
 # installs the runtime/SDK matching flatpak-builder's target (system as root,
 # user otherwise), builds with flatpak-builder and bundles the result.
-# Usage: build-flatpak.sh [binary]   (default target/x86_64-unknown-linux-musl/release/bpdl)
+# Usage: build-flatpak.sh [binary]   (default target/release/bpdl)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
-BIN="${1:-target/x86_64-unknown-linux-musl/release/bpdl}"
+BIN="${1:-target/release/bpdl}"
 [ -f "$BIN" ] || { echo "missing binary: $BIN - build it first or pass the path"; exit 1; }
 if ! command -v flatpak-builder >/dev/null 2>&1; then
   echo "installing flatpak + flatpak-builder..."

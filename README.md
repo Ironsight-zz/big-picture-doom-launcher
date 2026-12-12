@@ -19,17 +19,17 @@ packaging/windows/build-windows.ps1   # rustup + MSVC; SDL2/SDL2_ttf in libs/
 
 Produces `dist/bpdl-win64.zip` (exe + font + DLLs + README).
 
-### Linux static (musl)
+### Linux (x86_64, dynamic glibc)
 
 ```
-bash packaging/linux/build-static.sh  # needs rustup + cmake + X11 headers
+bash packaging/linux/build-packages.sh  # needs rustup + SDL2/SDL2_ttf dev packages
 ```
 
-Builds SDL2 / SDL2_ttf / freetype / harfbuzz as static libs, then
-`cargo build --target x86_64-unknown-linux-musl`. Output:
-`dist/bpdl-linux-x86_64.tar.gz`. SDL2 dlopens the X11 stack at
-runtime, so the only runtime deps are the system X11 libraries every
-desktop ships (Steam Deck included).
-
-The same build runs in CI: `.github/workflows/build-linux-static.yml`
-(dispatch or tag `v*`).
+Builds the dynamic binary against the system SDL2 and packages
+`dist/bpdl-linux-x86_64.tar.gz`. A static musl build is deliberately not
+shipped: SDL2 dlopens the X11/Wayland stacks at runtime and a static
+executable has no dynamic loader, so it dies at startup with
+`video: wayland,x11 not available`. The AppImage/deb/flatpak scripts
+package the same dynamic binary. Linux artifacts are built on the Fedora
+box; `.github/workflows/build-linux.yml` (dispatch or tag `v*`) is the CI
+fallback.

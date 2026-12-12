@@ -9,9 +9,38 @@ finish-args:
   - --socket=x11
   - --socket=pulseaudio
   - --device=dri
-# The bpdl binary is a static musl build (SDL2/ttf/harfbuzz all linked in),
-# so no library modules are needed - they would also trip SDL's in-tree guard.
+# The bpdl binary is a dynamic glibc build linked against the system SDL2.
+# A static musl build cannot work here either: SDL2 dlopens the X11/Wayland
+# stacks at runtime, which needs a runtime dynamic loader (a static executable
+# dies with "video: wayland,x11 not available"). The freedesktop runtime ships
+# the X11/Wayland/pulse libraries SDL dlopens, so SDL2 + SDL2_ttf are built as
+# modules and land in the app's library search path.
 modules:
+  - name: sdl2
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL_SHARED=ON
+      - -DSDL_STATIC=OFF
+      - -DSDL_X11=ON
+      - -DSDL_WAYLAND=ON
+      - -DSDL_TESTS=OFF
+      - -DSDL_EXAMPLES=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL/releases/download/release-2.32.0/SDL2-2.32.0.tar.gz
+        sha256: f5c2b52498785858f3de1e2996eba3c1b805d08fe168a47ea527c7fc339072d0
+  - name: sdl2_ttf
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL2TTF_VENDORED=OFF
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSDL2TTF_SAMPLES=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/sdl2_ttf-2.24.0.tar.gz
+        sha256: 0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd
   - name: bpdl
     buildsystem: simple
     build-commands:

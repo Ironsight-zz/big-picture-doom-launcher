@@ -32,15 +32,16 @@ Run natively, in WSL, or on a Steam Deck (desktop mode):
 bash packaging/appimage/build-appimage.sh
 ```
 Optional argument: path to a prebuilt binary (skips cargo build and the SDL2 dev
-packages; CI reuses the static musl binary here).
+packages; CI reuses the dynamic binary here).
 Produces `dist/bpdl-x86_64.AppImage`. The script installs the SDL2 dev
 packages if missing (needs sudo), bundles the runtime SDL/freetype libs into
 `AppDir/lib`, and `AppRun` points `LD_LIBRARY_PATH` there. Config lands in
 `~/.config/bpdl/bpdl.cfg` (AppImage/Flatpak mounts are read-only).
 
 ## Flatpak / Flathub
-Manifest: `bpdl.yaml` (Platform 25.08 + Sdk, one bpdl module). The module installs a
-prebuilt static binary from `dist/flatpak-stage`, staged by:
+Manifest: `bpdl.yaml` (Platform 25.08 + Sdk; SDL2 + SDL2_ttf modules built in the
+SDK, plus one bpdl module). The bpdl module installs the prebuilt dynamic binary
+from `dist/flatpak-stage`, staged by:
 ```
 bash packaging/flatpak/build-flatpak.sh [binary]
 ```
@@ -67,8 +68,11 @@ For submission, switch the bpdl module's `sources` from the staged dir to a git 
   old `doom-launcher/launcher.cfg` or exe-relative cfg forward.
 
 ## CI
-`.github/workflows/build.yml` builds the Windows portable zip on push.
-`.github/workflows/build-linux.yml` (workflow_dispatch) builds all four Linux targets on
-the GitHub build server: static musl `tar.gz`, AppImage, `.deb` and Flatpak bundle -
-artifacts under the run. One static musl binary feeds all four. Repo root must be this
-directory.
+`.github/workflows/build.yml` builds the Windows portable zip on push (plus a dynamic
+AppImage as a guard).
+`.github/workflows/build-linux.yml` (workflow_dispatch or tag `v*`) builds the four
+Linux targets from the dynamic glibc binary: `tar.gz`, AppImage, `.deb` and Flatpak
+bundle - artifacts under the run. Per project policy the Fedora box builds and
+publishes the Linux artifacts; CI is the fallback. A static musl build is deliberately
+not used anywhere: a static executable cannot dlopen SDL2's X11/Wayland stack. Repo
+root must be this directory.
