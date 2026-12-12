@@ -1145,7 +1145,10 @@ impl App {
         let exts: &[&str] = match b.slot {
             Slot::Iwad => &["wad"],
             Slot::PwAdd => &["wad", "pk3", "pk7", "zip", "7z"],
-            Slot::Client => &["exe"],
+            // Windows clients are always .exe; Linux clients are extensionless
+            // ELF binaries or .AppImage files, so on Linux list every file.
+            Slot::Client if cfg!(windows) => &["exe"],
+            Slot::Client => &[],
             Slot::WadFolder => &[],
         };
         let only_dirs = b.slot == Slot::WadFolder;
@@ -1159,7 +1162,7 @@ impl App {
                 } else if only_dirs {
                 } else {
                     let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if exts.contains(&ext.as_str()) || exts.is_empty() && false {
+                    if exts.is_empty() || exts.contains(&ext.as_str()) {
                         items.push((p, false));
                     }
                 }
@@ -1660,7 +1663,7 @@ fn main() {
     app.last_dir = cfg.last_dir;
     trace!("config ok, iwad={:?}", app.iwad);
     // screenshot-test hooks: BPDL_DEMO=x focuses a PWAD's X button,
-    // BPDL_DEMO=folder opens the wad-folder browser
+    // BPDL_DEMO=folder opens the wad-folder browser, BPDL_DEMO=client the client browser
     match std::env::var("BPDL_DEMO").unwrap_or_default().as_str() {
         "x" => { if app.pwads.is_empty() { app.pwads.push(PathBuf::from("demo_pwad.pk3")); } app.sel = 1; app.xw = Some(0); }
         "nav" => {
@@ -1669,6 +1672,7 @@ fn main() {
             app.sel = n + 1;
         }
         "folder" => { app.wad_folder = PathBuf::from("."); app.open_browser(Slot::WadFolder); }
+        "client" => { app.open_browser(Slot::Client); }
         _ => {},
     }
     // BPDL_SHOT: where --shot saves its BMP when given no path (and lets the
