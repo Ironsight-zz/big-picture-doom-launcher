@@ -9,6 +9,9 @@ finish-args:
   - --socket=x11
   - --socket=pulseaudio
   - --device=dri
+  # flatpak 1.18 exports an empty LD_LIBRARY_PATH even though the modules
+  # land in /app/lib64, so set it explicitly for the runtime linker.
+  - --env=LD_LIBRARY_PATH=/app/lib64:/app/lib
 # The bpdl binary is a dynamic glibc build linked against the system SDL2.
 # A static musl build cannot work here either: SDL2 dlopens the X11/Wayland
 # stacks at runtime, which needs a runtime dynamic loader (a static executable
