@@ -20,7 +20,10 @@ modules:
     buildsystem: simple
     build-commands:
       # SDL's cmake refuses in-tree builds, so build out-of-tree explicitly
-      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/usr
+      # PIPEWIRE=OFF: SDL 2.32's experimental pipewire backend does not compile
+      # against the SDK's newer pipewire headers (GCC 14+ errors on it). Audio
+      # works through the runtime's pulseaudio socket via SDL's pulse/alsa backends.
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_PIPEWIRE=OFF -DCMAKE_INSTALL_PREFIX=/app
       - cmake --build build --parallel
       - cmake --install build
     sources:
@@ -30,7 +33,7 @@ modules:
   - name: sdl2_ttf
     buildsystem: simple
     build-commands:
-      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL2TTF_VENDORED=OFF -DBUILD_SHARED_LIBS=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/usr
+      - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSDL2TTF_VENDORED=OFF -DBUILD_SHARED_LIBS=ON -DSDL2TTF_SAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/app
       - cmake --build build --parallel
       - cmake --install build
     sources:

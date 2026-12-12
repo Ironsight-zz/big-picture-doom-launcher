@@ -34,6 +34,6 @@ else
   flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
   flatpak install --user --noninteractive flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08
 fi
-flatpak-builder --repo=build/repo build bpdl.yaml
+flatpak-builder --force-clean --repo=build/repo build bpdl.yaml
 flatpak build-bundle build/repo dist/bpdl.flatpak io.github.ironsightzz.bpdl
 echo "flatpak: dist/bpdl.flatpak"
