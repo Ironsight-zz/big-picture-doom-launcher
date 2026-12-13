@@ -3,6 +3,8 @@
 // touch friendly. 800x600 design space, letterbox-scaled to any aspect ratio.
 // tabs: GAMES (iwad/pwad/client selection + play) / DOWNLOAD (idgames)
 
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use sdl2::event::Event;
 use sdl2::controller::{Axis, Button, GameController};
 use sdl2::pixels::Color;
