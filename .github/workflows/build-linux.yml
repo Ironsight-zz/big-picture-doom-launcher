@@ -20,13 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build dynamic Linux packages (tar.gz, AppImage, .deb)
+      - name: Build dynamic Linux packages (tar.gz, AppImage)
         run: |
           bash packaging/linux/build-packages.sh
           bash packaging/appimage/build-appimage.sh target/release/bpdl
-          bash packaging/linux/build-deb.sh target/release/bpdl
-      - name: Build Flatpak bundle
-        run: bash packaging/flatpak/build-flatpak.sh target/release/bpdl
       - name: Show results
         run: ls -la dist/
       - uses: actions/upload-artifact@v4
@@ -35,5 +32,3 @@ jobs:
           path: |
             dist/bpdl-linux-x86_64.tar.gz
             dist/bpdl-x86_64.AppImage
-            dist/bpdl_*_amd64.deb
-            dist/bpdl.flatpak

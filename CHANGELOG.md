@@ -2,6 +2,27 @@
 
 All notable changes to the Big Picture Doom Launcher.
 
+## [Unreleased]
+
+### Changed
+- **The MSI installer is gone** — it never offered an install-folder choice and a
+  launcher for a 40-year-old game doesn't need an installer at all. Windows now
+  ships as the portable zip only: unzip anywhere, run `bpdl.exe`. The WiX build
+  step and `packaging/windows/msi/` are removed (`9601c1f`+).
+- **The .deb is gone** — `packaging/linux/build-deb.sh` removed; Linux ships the
+  AppImage (self-contained) and the `bpdl-linux-x86_64.tar.gz`.
+- **Flatpak dropped from the release set** — build code stays in `packaging/flatpak/`
+  but is no longer built or shipped.
+- Release assets from here on: `bpdl-win64.zip`, `bpdl-x86_64.AppImage`,
+  `bpdl-linux-x86_64.tar.gz` (portable by design: extract, run, done).
+- The Linux tar.gz stays a **dynamic glibc** build — a static musl binary cannot
+  dlopen SDL2's X11/Wayland stack (the 0.1.5/0.1.6 lesson).
+
+### Fixed
+- **Windows launches no longer spawn a console/terminal window** (`9601c1f`) — the
+  exe is built for the GUI subsystem, so double-clicking `bpdl.exe` (or running it
+  from a shortcut) never flashes a terminal.
+
 ## [0.1.7] - 2026-12-11
 
 ### Fixed

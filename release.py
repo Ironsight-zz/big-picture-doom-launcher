@@ -15,13 +15,13 @@ OWNER, REPO = "Ironsight-zz", "big-picture-doom-launcher"
 TAG, NAME = "v0.1.7", "v0.1.7 - Big Picture Doom Launcher"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DIST = os.path.join(HERE, "dist")
+# The release asset set: portable zip for Windows, AppImage + dynamic tar.gz
+# for Linux. The MSI installer and .deb were dropped - a 40-year-old game's
+# launcher doesn't need an installer, a zip that runs from anywhere is enough.
 ASSETS = [
-    "bpdl.flatpak",
     "bpdl-linux-x86_64.tar.gz",
     "bpdl-x86_64.AppImage",
-    "bpdl_0.1.7_amd64.deb",
     "bpdl-win64.zip",
-    "bpdl-win64.msi",
 ]
 BODY = """**New in 0.1.7**
 - **fix: the Linux client browser lists every file** - setting the client only offered `.exe` files, hiding real Linux clients (extensionless ELF binaries, `.AppImage` files); the picker now lists all files on Linux, Windows keeps the `.exe` filter
@@ -70,12 +70,11 @@ Dark theme.
 
 | Asset | Target | Install / run |
 |---|---|---|
-| `bpdl.flatpak` | Linux (any) | `flatpak --user install -y bpdl.flatpak` then `flatpak run io.github.ironsightzz.bpdl` |
-| `bpdl-linux-x86_64.tar.gz` | Linux x86_64 | untar, run `bpdl` - dynamic build; needs system SDL2/SDL2_ttf (the AppImage/flatpak/deb carry them) |
+| `bpdl-linux-x86_64.tar.gz` | Linux x86_64 | untar, run `bpdl` - dynamic build; needs system SDL2/SDL2_ttf (the AppImage carries them) |
 | `bpdl-x86_64.AppImage` | Linux x86_64 | `chmod +x && ./bpdl-x86_64.AppImage` (needs FUSE or `--appimage-extract`) |
-| `bpdl_0.1.6_amd64.deb` | Debian/Ubuntu | `sudo dpkg -i bpdl_0.1.6_amd64.deb` |
-| `bpdl-win64.zip` | Windows x64 | unzip, run `bpdl.exe` (SDL2 DLLs bundled) |
-| `bpdl-win64.msi` | Windows x64 | double-click or `msiexec /i bpdl-win64.msi` - installs to Program Files |
+| `bpdl-win64.zip` | Windows x64 | unzip anywhere, run `bpdl.exe` (SDL2 DLLs bundled) |
+
+Portable by design: unzip/untar, run, done - no installers, no package managers.
 """
 
 

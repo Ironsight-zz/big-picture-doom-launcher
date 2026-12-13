@@ -1,12 +1,18 @@
-# Packaging - Windows portable, AppImage, Flatpak
+# Packaging - portable zip, AppImage, Linux tar.gz
 
-Repo root is this directory. Three targets:
+Repo root is this directory. Three release targets (portable by design - no
+installers, no package managers):
 
 | target | what it is | how to build |
 |---|---|---|
-| Windows x64 portable zip | exe + SDL2 dlls + font, extract and run | `packaging/windows/build-windows.ps1` |
-| `bpdl-x86_64.AppImage` | self-contained Linux binary | `packaging/appimage/build-appimage.sh` |
-| Flatpak (Flathub-ready) | `bpdl.yaml` manifest | `flatpak-builder` |
+| `bpdl-win64.zip` | Windows x64 portable: exe + SDL2 dlls + font, extract and run | `packaging/windows/build-windows.ps1` |
+| `bpdl-x86_64.AppImage` | self-contained Linux binary (SDL2 bundled) | `packaging/appimage/build-appimage.sh` |
+| `bpdl-linux-x86_64.tar.gz` | dynamic glibc binary + font + README (needs system SDL2/SDL2_ttf) | `packaging/linux/build-packages.sh` |
+
+Dropped from the release set: the Windows MSI installer (never offered an
+install-folder choice; a zip is all this project needs), the `.deb`
+(`packaging/linux/build-deb.sh` removed) and the Flatpak bundle (build code
+kept in `packaging/flatpak/` but no longer built or shipped).
 
 ## Vendored libs (Windows)
 `libs/` holds SDL2.dll, SDL2.lib, SDL2_ttf.dll, SDL2_ttf.lib (MSVC x64).
@@ -38,41 +44,25 @@ packages if missing (needs sudo), bundles the runtime SDL/freetype libs into
 `AppDir/lib`, and `AppRun` points `LD_LIBRARY_PATH` there. Config lands in
 `~/.config/bpdl/bpdl.cfg` (AppImage/Flatpak mounts are read-only).
 
-## Flatpak / Flathub
-Manifest: `bpdl.yaml` (Platform 25.08 + Sdk; SDL2 + SDL2_ttf modules built in the
-SDK, plus one bpdl module). The bpdl module installs the prebuilt dynamic binary
-from `dist/flatpak-stage`, staged by:
-```
-bash packaging/flatpak/build-flatpak.sh [binary]
-```
-The script stages the binary + font + desktop/icon, installs the runtime and SDK with
-flatpak remote-add/install (system install as root, user install otherwise - matching
-flatpak-builder's own choice), runs flatpak-builder (`--repo=build/repo`) and bundles
-`build/repo` to `dist/bpdl.flatpak`. Flatpak's export check only exports icons whose
-filename starts with the app id, so the staged icon is renamed to
-`io.github.ironsightzz.bpdl.png` and the staged desktop file's `Icon=` rewritten to
-match (the repo-wide `packaging/bpdl.desktop` keeps `Icon=bpdl` for the deb/AppImage).
-Test it:
-```
-flatpak --user install -y dist/bpdl.flatpak
-flatpak run io.github.ironsightzz.bpdl
-```
-Flathub: `io.github.ironsightzz.bpdl` must match your GitHub user (io.github namespace) -
-change the id, or submit the repo to flathub/flathub with the manifest under `flatpak/`.
-For submission, switch the bpdl module's `sources` from the staged dir to a git URL/tag.
+## Flatpak (kept in-repo, not shipped)
+The Flatpak build code stays under `packaging/flatpak/` (manifest `bpdl.yaml`,
+stager `build-flatpak.sh`) but the bundle is no longer a release asset. If it
+ever comes back: `bash packaging/flatpak/build-flatpak.sh [binary]` produces
+`dist/bpdl.flatpak`.
 
 ## Config location
 - Windows: `bpdl.cfg` next to the exe (an old `launcher.cfg`/`launcher.toml` beside the
   exe is still read on first run, then the name migrates to `bpdl.cfg`).
-- Linux/Flatpak/AppImage: `~/.config/bpdl/bpdl.cfg` (XDG). One-time migrations copy an
+- Linux (AppImage / tar.gz): `~/.config/bpdl/bpdl.cfg` (XDG). One-time migrations copy an
   old `doom-launcher/launcher.cfg` or exe-relative cfg forward.
 
 ## CI
 `.github/workflows/build.yml` builds the Windows portable zip on push (plus a dynamic
-AppImage as a guard).
-`.github/workflows/build-linux.yml` (workflow_dispatch or tag `v*`) builds the four
-Linux targets from the dynamic glibc binary: `tar.gz`, AppImage, `.deb` and Flatpak
-bundle - artifacts under the run. Per project policy the Fedora box builds and
-publishes the Linux artifacts; CI is the fallback. A static musl build is deliberately
-not used anywhere: a static executable cannot dlopen SDL2's X11/Wayland stack. Repo
-root must be this directory.
+AppImage as a guard). No MSI: the WiX toolset fetch and MSI build step are gone.
+`.github/workflows/build-linux.yml` (workflow_dispatch or tag `v*`) builds the two
+Linux targets from the dynamic glibc binary - `tar.gz` and AppImage - artifacts
+under the run. Per project policy the Fedora box builds and publishes the Linux
+artifacts; CI is the fallback. A static musl build is deliberately not used
+anywhere: a static executable cannot dlopen SDL2's X11/Wayland stack (that is
+the 0.1.5/0.1.6 lesson - the tar.gz stays dynamic). Repo root must be this
+directory.
