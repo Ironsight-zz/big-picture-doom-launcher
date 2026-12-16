@@ -37,10 +37,10 @@ I'm going to make it easier to compile in my next release, right now it was kind
 
 ### Running
 
-##Windows:
+**Windows:**
 Run the exe - Can control with mouse clicks, arrow keys on kb, or game controller (controller has to be plugged in before running)
 
-##Linux:
+**Linux:**
 Download AppImages for dsda-doom, uzdoom and put them in a folder of your choosing. After that you need to set the appimages (including the bdpl appimage) as executable. Go into your favorite terminal and do:
 ```
 ## example, use the real path and appimage filename. capitolizaion matter, it must match the filename
