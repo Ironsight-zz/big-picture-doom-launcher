@@ -33,7 +33,7 @@ package the same dynamic binary. Linux artifacts are built on the Fedora
 box; `.github/workflows/build-linux.yml` (dispatch or tag `v*`) is the CI
 fallback.
 
-I'm going to make it easier to compile in my next release, right now it was kinda setup for building on my home network, as I was getting out my proof of concept before really making the build process... correct for other users. I was compiling on a network linux server.
+I'm going to make it easier to compile in my next release, right now it was kinda setup for building on my home network, as I was getting out my proof of concept before really making the build process... easy for other users. I was compiling on a network linux build box, hence why it says the fedora box. So please, for now just use the binaries in the releases until I fix that.
 
 ### Running
 
